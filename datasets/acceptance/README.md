@@ -61,3 +61,5 @@ Source-review items still require separate runtime tests. These include concurre
 Opus owns integration of the backend assertions into the current offline, dispatch, recall and SPC suites, and the browser case into the mounted scanner E2E suite. This bundle is an independent, opt-in baseline. It is outside default test discovery and carries no plant runtime records.
 
 The [PR #45 review](PR45_REVIEW.md) records the new two-step recovery, race and historical replay cases. The `r2` selector targets only those additional cases.
+
+For candidate c729a05, see the [pinned final PR #45 review](FINAL45_REVIEW.md). Run the dedicated attachment and added backend gates with --case "r2 or final45", and the two browser checks with --group browser-final45. For the original 12-case selection, use --case "not (r2 or final45 or settlement_and_close or recall_and_departure or recall_fixture)".

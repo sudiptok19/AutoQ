@@ -298,8 +298,7 @@ def recovery_sessions(client, auth, db):
     return sessions
 
 
-def upload_review_record(client, auth, summary, *, uploader="qe.ananya", purpose="REVIEW_RECORD"):
-    # Real upload path and a deterministic synthetic document, with no physical-verification data.
+def review_record_bytes(summary):
     from io import BytesIO
     from reportlab.pdfgen.canvas import Canvas
 
@@ -308,13 +307,44 @@ def upload_review_record(client, auth, summary, *, uploader="qe.ananya", purpose
     page.drawString(60, 750, "SYNTHETIC TEST RECORD")
     page.drawString(60, 720, summary)
     page.save()
+    return stream.getvalue()
+
+
+def upload_review_record(client, auth, summary, *, uploader="qe.ananya", purpose="REVIEW_RECORD"):
     response = client.post(
         f"{API}/evidence", headers=auth(uploader),
-        files={"file": ("test-record.pdf", stream.getvalue(), "application/pdf")},
+        files={"file": ("test-record.pdf", review_record_bytes(summary), "application/pdf")},
         data={"purpose": purpose},
     )
     assert response.status_code in (200, 201), response.json()
     return response.json()["sha256"]
+
+
+def attach_recovery(client, auth, sid, data, counted, who="qe.ananya"):
+    import json
+
+    return client.post(
+        f"{API}/offline/snapshots/{sid}/recovery-record", headers=auth(who),
+        files={"file": ("recount.pdf", data, "application/pdf")},
+        data={"disposition": "MATCHES_MANIFEST", "counted_packages": json.dumps(counted),
+              "locations": '["TRUCK","STAGING_LANE"]'},
+    )
+
+
+def manifest_labels(db, shipment_id):
+    return sorted(db.scalars(select(m.Package.label).join(m.Load, m.Load.package_id == m.Package.id)
+                             .where(m.Load.shipment_id == shipment_id, m.Load.removed_at.is_(None))))
+
+
+def assert_recovery_blocked(client, auth, db, session):
+    ship, sid, task = session
+    db.expire_all()
+    assert db.get(m.OfflineSnapshot, sid).settled_at is None
+    assert db.get(m.SegregationTask, task).status == "OPEN"
+    reply = close(client, auth, ship["id"])
+    assert reply.status_code == 409
+    codes = {x["code"] for x in reply.json()["error"]["details"]["blockers"]}
+    assert {"SNAPSHOT_UNSETTLED", "PHYSICAL_TASK_OPEN"} <= codes
 
 
 @pytest.mark.parametrize("uploader", ["qe.ananya", "qm.farhan"])
@@ -352,54 +382,114 @@ def test_r2_record_for_other_shipment_cannot_settle_recovery(client, auth, db):
     assert db.get(m.SegregationTask, task_b).status == "OPEN"
 
 
-def test_r2_same_record_has_one_concurrent_consumer(client, auth, db, monkeypatch):
+@pytest.mark.parametrize("serialize_install", [True, False], ids=["db-claim", "blob-race"])
+def test_r2_same_record_has_one_concurrent_consumer(client, auth, db, monkeypatch, serialize_install):
+    import hashlib
     from threading import Event, Lock
     from app.features.offline_scanner import service
 
-    first, second = recovery_sessions(client, auth, db)
-    sha = upload_review_record(client, auth, f"Recount for {first[0]['code']} {first[1]} task {first[2]}")
-    auth("qm.farhan")
-    both_read, release = Event(), Event()
-    count_lock = Lock()
-    readers = 0
-    original = service._recovery_evidence
+    sessions = recovery_sessions(client, auth, db)
+    data = review_record_bytes("Concurrent duplicate attachment in an isolated recovery drill")
+    expected = hashlib.sha256(data).hexdigest()
+    counts = [manifest_labels(db, ship["id"]) for ship, _, _ in sessions]
+    auth("qe.ananya")
+    monkeypatch.setattr(client._transport, "raise_server_exceptions", False)
+    reached, release, first_installed = Event(), Event(), Event()
+    lock = Lock()
+    calls = 0
+    original = service.put_evidence
 
-    def pause_after_unscoped_read(*args):
-        nonlocal readers
-        record = original(*args)
-        if record.get("for_snapshot") and not record.get("recovery_task_id"):
-            with count_lock:
-                readers += 1
-                if readers == 2:
-                    both_read.set()
-            if not release.wait(12):
-                raise RuntimeError("Timed out releasing the recovery evidence readers")
-        return record
+    def pause_before_store(*args, **kwargs):
+        nonlocal calls
+        with lock:
+            calls += 1
+            turn = calls
+            if turn == 2:
+                reached.set()
+        if not release.wait(20):
+            raise RuntimeError("Timed out releasing the independent recovery uploads")
+        # In db-claim, both endpoints pass their initial digest lookup. Install the identical blob
+        # once before the second caller enters storage, isolating PostgreSQL's claim arbitration.
+        if serialize_install and turn == 2 and not first_installed.wait(20):
+            raise RuntimeError("Timed out awaiting the first blob installation")
+        result = original(*args, **kwargs)
+        if turn == 1:
+            first_installed.set()
+        return result
 
-    monkeypatch.setattr(service, "_recovery_evidence", pause_after_unscoped_read)
+    if not serialize_install:
+        from app.core import storage
+        from pathlib import Path
+
+        peer_at_install, made_readonly = Event(), Event()
+        installs = 0
+        replace, chmod = storage.os.replace, storage.os.chmod
+
+        def order_replacement(src, dst, *args, **kwargs):
+            nonlocal installs
+            if Path(dst).name == expected:
+                with lock:
+                    installs += 1
+                    turn = installs
+                if turn == 1:
+                    peer_at_install.wait(4)
+                else:
+                    peer_at_install.set()
+                    if not made_readonly.wait(15):
+                        raise RuntimeError("Timed out waiting for the first evidence file to become read-only")
+            return replace(src, dst, *args, **kwargs)
+
+        def signal_readonly(path, mode, *args, **kwargs):
+            result = chmod(path, mode, *args, **kwargs)
+            if Path(path).name == expected and mode == 0o444:
+                made_readonly.set()
+            return result
+
+        monkeypatch.setattr(storage.os, "replace", order_replacement)
+        monkeypatch.setattr(storage.os, "chmod", signal_readonly)
+
+    monkeypatch.setattr(service, "put_evidence", pause_before_store)
     with ThreadPoolExecutor(2) as pool:
-        futures = [pool.submit(recover, client, auth, sid, evidence=[sha]) for _, sid, _ in (first, second)]
-        # A corrected serializing or scoped reader may only admit one request to the pause.
-        both_read.wait(4)
-        release.set()
-        replies = [future.result(timeout=30) for future in futures]
+        pending = [pool.submit(attach_recovery, client, auth, sid, data, count)
+                   for (_, sid, _), count in zip(sessions, counts)]
+        try:
+            reached.wait(4)  # A serialized implementation may admit only one writer to the hook.
+        finally:
+            release.set()
+        replies = [future.result(timeout=30) for future in pending]
+    assert sorted(reply.status_code for reply in replies) == [200, 422]
+    winner = next(i for i, reply in enumerate(replies) if reply.status_code == 200)
+    ship, sid, task = sessions[winner]
     db.expire_all()
-    consumers = [sid for _, sid, _ in (first, second) if db.get(m.OfflineSnapshot, sid).settlement == "RECOVERED"]
-    assert consumers == [first[1]], f"{len(consumers)} recoveries settled, HTTP {[r.status_code for r in replies]}"
+    row = db.get(m.RecoveryRecord, expected)
+    assert (row.shipment_id, row.snapshot_id, row.task_id) == (ship["id"], sid, task)
+    assert db.get(m.SegregationTask, task).status == "COMPLETED"
+    assert replies[1 - winner].json()["error"]["code"] == "EVIDENCE_NOT_LINKED"
+    assert_recovery_blocked(client, auth, db, sessions[1 - winner])
 
 
 def test_r2_two_step_recovery_and_sequential_reuse(client, auth, db):
-    (ship, sid, task), (other, other_sid, _) = recovery_sessions(client, auth, db)
-    assert close(client, auth, ship["id"]).status_code == 409
-    sha = upload_review_record(client, auth, f"Recount for {ship['code']} {sid}, task {task}")
-    result = recover(client, auth, sid, evidence=[sha])
+    import hashlib
+
+    first, second = recovery_sessions(client, auth, db)
+    ship, sid, task = first
+    data = review_record_bytes(f"Recount for {ship['code']} {sid} task {task}")
+    sha = hashlib.sha256(data).hexdigest()
+    counted = manifest_labels(db, ship["id"])
+    assert counted
+    assert_recovery_blocked(client, auth, db, first)
+    result = attach_recovery(client, auth, sid, data, counted)
     assert result.status_code == 200 and result.json()["settlement"] == "RECOVERED", result.json()
     assert result.json()["recovery_evidence"][0]["sha256"] == sha
-    reused = recover(client, auth, other_sid, evidence=[sha])
-    assert reused.status_code == 422 and reused.json()["error"]["code"] == "EVIDENCE_NOT_LINKED"
-    db.expire_all()
+    row = db.get(m.RecoveryRecord, sha)
+    assert (row.snapshot_id, row.shipment_id, row.task_id) == (sid, ship["id"], task)
+    assert row.manifest == row.counted_scope["packages"] == counted
+    assert row.counted_scope["locations"] == ["STAGING_LANE", "TRUCK"]
+    assert row.attested_by == db.scalar(select(m.User.id).where(m.User.username == "qe.ananya"))
     assert db.get(m.SegregationTask, task).status == "COMPLETED"
-    assert db.get(m.OfflineSnapshot, other_sid).settled_at is None
+    reused = attach_recovery(client, auth, second[1], data, manifest_labels(db, second[0]["id"]))
+    assert reused.status_code == 422 and reused.json()["error"]["code"] == "EVIDENCE_NOT_LINKED"
+    assert_recovery_blocked(client, auth, db, second)
     assert close(client, auth, ship["id"]).status_code == 200
 
 
@@ -559,3 +649,153 @@ def test_r2_writer_switch_keeps_preexisting_v1_acceptance_replayable(client, aut
     replay = sync(client, auth, "dev-a1", None, [queued]).json()["results"][0]
     assert replay["outcome"] == "DUPLICATE" and replay["original_outcome"] == "ACCEPTED"
     assert replay["scan"]["scan_id"] == first["scan"]["scan_id"]
+
+
+
+def test_final45_generic_upload_winning_the_digest_does_not_settle_recovery(client, auth, db, monkeypatch):
+    from threading import Event
+    from app.features.offline_scanner import service
+
+    first, _ = recovery_sessions(client, auth, db)
+    ship, sid, _ = first
+    data = review_record_bytes("Isolated attestation raced by a generic upload")
+    counted = manifest_labels(db, ship["id"])
+    reached, release = Event(), Event()
+    original = service.put_evidence
+
+    def pause_before_store(*args, **kwargs):
+        reached.set()
+        if not release.wait(20):
+            raise RuntimeError("Timed out waiting for the generic upload")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(service, "put_evidence", pause_before_store)
+    auth("qe.ananya")
+    with ThreadPoolExecutor(1) as pool:
+        pending = pool.submit(attach_recovery, client, auth, sid, data, counted)
+        try:
+            assert reached.wait(10)
+            generic = client.post(
+                f"{API}/evidence", headers=auth("qm.farhan"),
+                files={"file": ("qa-record.pdf", data, "application/pdf")},
+                data={"purpose": "OTHER"},
+            )
+            assert generic.status_code in (200, 201), generic.json()
+        finally:
+            release.set()
+        response = pending.result(timeout=30)
+    assert response.status_code == 422, f"Recovery returned HTTP {response.status_code} after generic evidence won"
+    assert response.json()["error"]["code"] == "EVIDENCE_NOT_LINKED"
+    assert db.get(m.RecoveryRecord, generic.json()["sha256"]) is None
+    assert_recovery_blocked(client, auth, db, first)
+
+
+def test_final45_dedicated_record_rejects_other_shipments_manifest(client, auth, db):
+    first, second = recovery_sessions(client, auth, db)
+    counted = manifest_labels(db, first[0]["id"])
+    assert counted and counted != manifest_labels(db, second[0]["id"])
+    response = attach_recovery(
+        client, auth, second[1], review_record_bytes("Recount prepared for the first shipment"), counted,
+    )
+    assert response.status_code == 422 and response.json()["error"]["code"] == "COUNT_MISMATCH"
+    assert response.json()["error"]["details"]["task_id"] == second[2]
+    assert_recovery_blocked(client, auth, db, second)
+
+
+def test_final45_record_for_one_task_cannot_settle_another_task_on_same_shipment(client, auth, db):
+    first, _ = recovery_sessions(client, auth, db)
+    ship, sid, task = first
+    second = snap(client, auth, ship["id"], device="dev-c3").json()["snapshot_id"]
+    requested = recover(client, auth, second).json()
+    assert requested["recovery_task_id"] != task
+    counted = manifest_labels(db, ship["id"])
+    data = review_record_bytes("Recount for the first task only")
+    assert attach_recovery(client, auth, sid, data, counted).status_code == 200
+    reused = attach_recovery(client, auth, second, data, counted)
+    assert reused.status_code == 422 and reused.json()["error"]["code"] == "EVIDENCE_NOT_LINKED"
+    assert_recovery_blocked(client, auth, db, (ship, second, requested["recovery_task_id"]))
+
+
+def test_final45_missing_manifested_crate_blocks_authoritative_departure(client, auth, db):
+    import json
+
+    first, _ = recovery_sessions(client, auth, db)
+    ship, sid, _ = first
+    counted = manifest_labels(db, ship["id"])
+    assert len(counted) == 2
+    receipt = client.post(
+        f"{API}/offline/snapshots/{sid}/recovery-record", headers=auth("qe.ananya"),
+        files={"file": ("recount.pdf", review_record_bytes("One manifested crate was not found"), "application/pdf")},
+        data={
+            "disposition": "DISCREPANCY_SEGREGATED", "counted_packages": json.dumps(counted[:1]),
+            "locations": '["TRUCK","STAGING_LANE"]',
+            "note": f"{counted[1]} not found on truck or staging lane during the count.",
+        },
+    )
+    assert receipt.status_code in (200, 409, 422), receipt.json()
+    closed = close(client, auth, ship["id"])
+    if closed.status_code == 200:
+        departure = depart(client, auth("disp.kiran"), ship["id"])
+        assert departure.status_code == 409, f"Absent crate remained loaded and departure returned {departure.status_code}"
+    else:
+        assert closed.status_code == 409
+    assert_no_departure(db, ship["id"])
+
+
+def test_final45_raw_json_rejects_coerced_integer_fields(client, auth, db):
+    import json
+
+    _, _, _, pkg, _, ship = setup(client, auth, db)
+    assert snap(client, auth, ship["id"]).status_code == 200
+    event = ev("dev-a1", 1, GEN, pkg["token"], ship["id"], "ONLINE", version=2)
+    data = json.dumps({"device_id": "dev-a1", "events": [event]}, separators=(",", ":"))
+    headers = {**auth("disp.kiran"), "Content-Type": "application/json"}
+    for field, value in (("seq", 1), ("chain_version", 2)):
+        for invalid in (f'"{value}"', f"{value}.0", f"{value}e0", "true"):
+            raw = data.replace(f'"{field}":{value}', f'"{field}":{invalid}', 1)
+            assert raw != data
+            r = client.post(f"{API}/sync/scans", content=raw, headers=headers)
+            assert r.status_code == 422, (field, invalid, r.status_code)
+    db.expire_all()
+    assert db.get(m.Device, "dev-a1").last_seq == 0
+    assert db.get(m.DeviceEvent, ("dev-a1", 1)) is None
+    assert sync(client, auth, "dev-a1", None, [event]).json()["chain"]["server_seq"] == 1
+
+
+def test_final45_raw_json_rejects_duplicate_hashed_member(client, auth, db):
+    import json
+
+    _, _, _, pkg, _, ship = setup(client, auth, db)
+    assert snap(client, auth, ship["id"]).status_code == 200
+    event = ev("dev-a1", 1, GEN, pkg["token"], ship["id"], "ONLINE", version=2)
+    body = json.dumps({"device_id": "dev-a1", "events": [event]}, separators=(",", ":"))
+    raw = body.replace('"seq":1', '"seq":1,"seq":1', 1)
+    assert raw != body
+    r = client.post(f"{API}/sync/scans", content=raw,
+                    headers={**auth("disp.kiran"), "Content-Type": "application/json"})
+    assert r.status_code in (400, 422), f"Duplicate hashed member returned HTTP {r.status_code}"
+    db.expire_all()
+    assert db.get(m.Device, "dev-a1").last_seq == 0
+
+
+def test_final45_cross_device_collision_preserves_losing_reconciliation(client, auth, db, monkeypatch):
+    from app.features.passport_crypto.service import chain_hash
+
+    _, _, _, pkg, _, ship = setup(client, auth, db)
+    event_a, event_b = [
+        ev(device, 1, GEN, pkg["token"], ship["id"], "PROVISIONAL_ACCEPT", version=2,
+           snapshot_id=snap(client, auth, ship["id"], device=device).json()["snapshot_id"])
+        for device in ("dev-a1", "dev-b2")
+    ]
+    event_b["client_event_id"] = event_a["client_event_id"]
+    event_b["hash"] = chain_hash(GEN, event_b)
+    first = sync(client, auth, "dev-a1", None, [event_a]).json()["results"][0]
+    assert first["outcome"] == "ACCEPTED"
+    monkeypatch.setattr(client._transport, "raise_server_exceptions", False)
+    r = sync(client, auth, "dev-b2", None, [event_b])
+    assert r.status_code == 200, f"Losing device sync returned HTTP {r.status_code}"
+    result = r.json()["results"][0]
+    assert result["outcome"] == "CONFLICT" and result["segregation_task_id"]
+    persisted = db.get(m.DeviceEvent, ("dev-b2", 1))
+    assert persisted.outcome == "CONFLICT" and persisted.scan_id is None
+    assert db.get(m.Device, "dev-b2").head_hash == event_b["hash"]

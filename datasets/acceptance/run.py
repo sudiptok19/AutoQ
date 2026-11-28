@@ -152,7 +152,7 @@ def ready(process, url):
     raise RuntimeError(f"Loopback readiness timed out: {url}")
 
 
-def browser(checkout, python, env):
+def browser(checkout, python, env, group, case):
     api_port, web_port = loopback_ports()
     base_url = f"http://127.0.0.1:{web_port}"
     frontend = checkout / "frontend"
@@ -163,7 +163,7 @@ def browser(checkout, python, env):
         database = env["AUTOQ_TEST_ADMIN_URL"].replace("postgresql://", "postgresql+psycopg://")
         browser_env = {
             **env, "AUTOQ_ACCEPTANCE_CHECKOUT": str(checkout), "AUTOQ_ACCEPTANCE_URL": base_url,
-            "AUTOQ_ACCEPTANCE_RESULTS": str(run / "results"),
+            "AUTOQ_ACCEPTANCE_RESULTS": str(run / "results"), "AUTOQ_ACCEPTANCE_BROWSER_GROUP": group,
             "AUTOQ_E2E": "1", "DATABASE_URL": database.removesuffix("/postgres") + f"/{E2E_DB}",
             "AUTOQ_EVIDENCE_DIR": str(run / "evidence"),
             "AUTOQ_SIGNING_KEY_PATH": str(run / "e2e-signing.key"), "AUTOQ_SIGNING_KID": "aq-e2e-1",
@@ -183,21 +183,24 @@ def browser(checkout, python, env):
             env={**env, "VITE_API_MODE": "live", "AUTOQ_API_PORT": str(api_port)},
         ))
         ready(web, base_url + "/api/v1/health")
-        command(["node", e2e / "node_modules/@playwright/test/cli.js", "test",
-                 "--config", SUITE / "browser.config.cjs"], cwd=e2e, env=browser_env)
+        args = ["node", e2e / "node_modules/@playwright/test/cli.js", "test",
+                "--config", SUITE / "browser.config.cjs"]
+        if case:
+            args.extend(("--grep", case))
+        command(args, cwd=e2e, env=browser_env)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkout", required=True, type=Path)
     parser.add_argument("--candidate", required=True)
-    parser.add_argument("--group", choices=("backend", "diagnose", "browser", "keys"), default="backend")
-    parser.add_argument("--case", help="pytest -k expression for backend or diagnose")
+    parser.add_argument("--group", choices=("backend", "diagnose", "browser", "browser-final45", "keys"), default="backend")
+    parser.add_argument("--case", help="pytest -k expression or Playwright --grep regex")
     parser.add_argument("--python", type=Path, help="optional Python executable with the candidate dependencies")
     parser.add_argument("--check-only", action="store_true", help="verify the checkout without starting services")
     args = parser.parse_args()
-    if args.case and args.group not in ("backend", "diagnose"):
-        parser.error("--case applies only to pytest groups")
+    if args.case and args.group == "keys":
+        parser.error("--case does not apply to keys")
     checkout = args.checkout.resolve()
     check_checkout(checkout, args.candidate)
     if args.check_only:
@@ -215,8 +218,8 @@ def main():
         cwd=backend, env=env,
     )
     with tempfile.TemporaryDirectory(prefix="autoq-acceptance-pytest-") as scratch, disposable_postgres(env) as test_env:
-        if args.group == "browser":
-            browser(checkout, python, test_env)
+        if args.group in ("browser", "browser-final45"):
+            browser(checkout, python, test_env, args.group, args.case)
         else:
             test_env["PYTHONPATH"] = str(backend)
             command([python, "-B", "-m", "pytest", "--noconftest", "-p", "tests.conftest",

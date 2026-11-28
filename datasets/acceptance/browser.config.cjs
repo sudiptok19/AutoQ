@@ -12,7 +12,7 @@ if (!checkout || !env.AUTOQ_ACCEPTANCE_RESULTS ||
 const { defineConfig, devices } = createRequire(join(checkout, 'e2e', 'package.json'))('@playwright/test')
 module.exports = defineConfig({
   testDir: __dirname,
-  testMatch: 'interrupted-sync.spec.cjs',
+  testMatch: env.AUTOQ_ACCEPTANCE_BROWSER_GROUP === 'browser-final45' ? 'final45-browser.spec.cjs' : 'interrupted-sync.spec.cjs',
   workers: 1,
   timeout: 180_000,
   expect: { timeout: 30_000 },
