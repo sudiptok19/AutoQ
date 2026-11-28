@@ -65,3 +65,5 @@ The [PR #45 review](PR45_REVIEW.md) records the new two-step recovery, race and 
 For candidate c729a05, see the [pinned final PR #45 review](FINAL45_REVIEW.md). Run the dedicated attachment and added backend gates with --case "r2 or final45", and the two browser checks with --group browser-final45. For the original 12-case selection, use --case "not (r2 or final45 or settlement_and_close or recall_and_departure or recall_fixture)".
 
 For candidate 5911cc9, see [the Decision #37 acceptance report](CANDIDATE5911_REVIEW.md) and use --case release5911 for its additional boundary regressions.
+
+Run --group backend --case boundary_migration_recounts to exercise a populated synthetic 0009 database. The case reads the historical writer from the candidate Git ancestry, upgrades only the runner's disposable database, and requires safe refusal or preservation of the release block. On 5911cc9 it reproduced an improper departure with HTTP 200 after upgrade.

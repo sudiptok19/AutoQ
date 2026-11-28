@@ -988,3 +988,112 @@ def test_release5911_distinct_conflicts_keep_distinct_tasks_and_replay(client, a
     )
     assert replay["segregation_task_id"] == refusal["segregation_task_id"]
     assert db.get(m.SegregationTask, refusal["segregation_task_id"]).shipment_id == b["id"]
+
+
+
+def test_boundary_migration_recounts_from_0009_do_not_silently_release(client, auth, db, tmp_path):
+    """Create the recount using the old service, then upgrade a synthetic populated 0009 database."""
+    from io import BytesIO
+    import os
+    from pathlib import Path
+    import subprocess
+    import sys
+    import tarfile
+
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy.exc import DBAPIError
+
+    _, _, _, a, b, ship = setup(client, auth, db)
+    from tests.test_dispatch import scan
+    from sqlalchemy import func, update
+    from datetime import timedelta
+
+    # Establish deterministic freshness for the synthetic setup scans.
+    now = db.scalar(select(func.clock_timestamp()))
+    for kind, minutes in (("ENROLL", 4), ("RECHECK", 2)):
+        db.execute(update(m.SealCheck).where(m.SealCheck.package_id.in_([a["id"], b["id"]]),
+                                           m.SealCheck.kind == kind)
+                   .values(created_at=now - timedelta(minutes=minutes)))
+    db.commit()
+    for idx, pkg in enumerate((a, b), start=1):
+        decision = scan(client, auth, ship["id"], pkg["token"], f"legacy-migration-{idx}")
+        assert decision.status_code == 200 and decision.json()["decision"] == "ACCEPTED", decision.json()
+    sid = snap(client, auth, ship["id"]).json()["snapshot_id"]
+    pending = recover(client, auth, sid)
+    assert pending.status_code == 200 and pending.json()["recovery_requested_at"]
+    task_id = pending.json()["recovery_task_id"]
+
+    backend = Path.cwd()
+    conf = Config(str(backend / "alembic.ini"))
+    conf.set_main_option("script_location", str(backend / "alembic"))
+    conf.attributes["database_url"] = os.environ["DATABASE_URL"]
+    db.rollback()
+    command.downgrade(conf, "0009_recovery_records")
+
+    # The earlier commit is an ancestor of the tested candidate. Use its actual service, with
+    # the current run's disposable DB, evidence root and key configuration.
+    history = tmp_path / "previous"
+    history.mkdir()
+    archive = subprocess.check_output(
+        ["git", "archive", "c729a0598d5b1bb416d55bc64632205a736dda73", "backend/app"], cwd=backend.parent,
+    )
+    with tarfile.open(fileobj=BytesIO(archive)) as source:
+        source.extractall(history, filter="data")
+    record_file = tmp_path / "synthetic-recount.pdf"
+    record_bytes = review_record_bytes("Synthetic 0009 recount with one missing manifested crate")
+    record_file.write_bytes(record_bytes)
+    old_program = """
+from pathlib import Path
+import sys
+
+from sqlalchemy import select
+from app.core.auth import load_principal
+from app.db.models import User
+from app.db.session import session_factory
+from app.features.offline_scanner.service import attach_recovery_record
+
+sid, found, record = sys.argv[1:]
+with session_factory()() as db:
+    qe = db.scalar(select(User).where(User.username == "qe.ananya"))
+    p = load_principal(db, qe.id)
+    result = attach_recovery_record(
+        db, p, sid, Path(record).read_bytes(), "synthetic-recount.pdf",
+        disposition="DISCREPANCY_SEGREGATED", counted_packages=[found],
+        locations=["TRUCK", "STAGING_LANE"], note="Synthetic fixture: second crate not located.",
+    )
+    assert result["settlement"] == "RECOVERED"
+    db.commit()
+"""
+    old_backend = history / "backend"
+    subprocess.run(
+        [sys.executable, "-B", "-c", old_program, sid, a["label"], str(record_file)],
+        cwd=old_backend, env={**os.environ, "PYTHONPATH": str(old_backend)}, check=True,
+    )
+    record = db.scalars(select(m.RecoveryRecord).where(m.RecoveryRecord.snapshot_id == sid)).one()
+    assert record.task_id == task_id
+    assert record.manifest == sorted([a["label"], b["label"]])
+    assert record.counted_scope["packages"] == [a["label"]]
+    assert "missing" not in record.counted_scope
+    record_key = record.sha256
+    audit_prefix = list(db.execute(select(m.AuditEvent.seq, m.AuditEvent.hash).order_by(m.AuditEvent.seq)))
+    db.rollback()
+    try:
+        command.upgrade(conf, "head")
+    except (DBAPIError, RuntimeError) as err:
+        if "UNRECONCILED_LEGACY_CARGO" not in str(err):
+            raise
+        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0009_recovery_records"
+        assert db.get(m.RecoveryRecord, record_key).manifest == sorted([a["label"], b["label"]])
+        return
+
+    assert db.get(m.RecoveryRecord, record_key).manifest == sorted([a["label"], b["label"]])
+    assert list(db.execute(select(m.AuditEvent.seq, m.AuditEvent.hash).where(
+        m.AuditEvent.seq <= audit_prefix[-1][0]).order_by(m.AuditEvent.seq))) == audit_prefix
+    result = close(client, auth, ship["id"])
+    if result.status_code == 200:
+        departure = depart(client, auth("disp.kiran"), ship["id"])
+        assert departure.status_code == 409, "Upgraded 0009 recount allowed departure with missing cargo still manifested"
+    else:
+        assert result.status_code == 409, result.json()
+    assert_no_departure(db, ship["id"])
