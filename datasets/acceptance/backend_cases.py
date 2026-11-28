@@ -495,21 +495,34 @@ def test_r2_two_step_recovery_and_sequential_reuse(client, auth, db):
 
 def test_r2_fresh_truck_recheck_allows_one_departure(client, auth, db):
     from datetime import datetime, UTC, timedelta
-    from sqlalchemy import update
+    from sqlalchemy import func, update
+    from tests.test_dispatch import scan
     from tests.test_packaging import check
 
-    *_, a, b, shipment = loaded_online(client, auth, db)
+    *_, a, b, shipment = setup(client, auth, db)
     ship = shipment["id"]
-    assert_full_loads(db, ship)
-    assert close(client, auth, ship).status_code == 200
     packages = [(a["id"], 1), (b["id"], 11)]
     pkg_ids = [pkg_id for pkg_id, _ in packages]
+    # The fixture models an initial load with known fresh checks, then ages those checks below.
+    # Order the already-recorded fixture checks explicitly so their DB timestamps cannot overlap.
+    now = db.scalar(select(func.clock_timestamp()))
+    for kind, minutes in (("ENROLL", 4), ("RECHECK", 2)):
+        db.execute(update(m.SealCheck).where(m.SealCheck.package_id.in_(pkg_ids), m.SealCheck.kind == kind)
+                   .values(created_at=now - timedelta(minutes=minutes)))
+    db.commit()
+    for index, pkg in enumerate((a, b), start=1):
+        receipt = scan(client, auth, ship, pkg["token"], f"fixture-loaded-{index}")
+        assert receipt.status_code == 200 and receipt.json()["decision"] == "ACCEPTED", receipt.json()
+    assert_full_loads(db, ship)
+    assert close(client, auth, ship).status_code == 200
     for kind, days in (("ENROLL", 3), ("RECHECK", 2)):
         db.execute(update(m.SealCheck).where(m.SealCheck.package_id.in_(pkg_ids), m.SealCheck.kind == kind)
                    .values(created_at=datetime.now(UTC) - timedelta(days=days)))
     db.commit()
     blocked = depart(client, auth("disp.kiran"), ship)
     assert blocked.status_code == 409
+    assert {b["code"] for b in blocked.json()["error"]["details"]["blockers"]} == {"SEAL_RECHECK_EXPIRED"}
+    assert_no_departure(db, ship)
     for pkg_id, seed in packages:
         result = check(client, auth, pkg_id, "intact", seed)
         assert result.status_code in (200, 201) and result.json()["result"] == "INTACT", result.json()
@@ -611,17 +624,43 @@ def test_r2_late_conflict_after_departure_gets_in_transit_instruction(client, au
 
 
 def test_r2_replay_preserves_pre_r2_v1_effective_batch_claim(client, auth, db):
+    from datetime import datetime
+
     _, _, _, pkg, _, ship = setup(client, auth, db)
     sid = snap(client, auth, ship["id"]).json()["snapshot_id"]
     original_wire = ev("dev-a1", 1, GEN, pkg["token"], ship["id"], "ONLINE", snapshot_id=None)
     original_wire["snapshot_id"] = None
-    # Reproduce the durable result of the pre-R2 fallback, which replaced explicit null with the batch claim.
-    pre_r2_effective_event = {**original_wire, "snapshot_id": sid}
-    initial = sync(client, auth, "dev-a1", sid, [pre_r2_effective_event])
-    assert initial.status_code == 200
-    assert db.get(m.DeviceEvent, ("dev-a1", 1)).claimed_snapshot_id == sid
+    online = client.post(
+        f"{API}/shipments/{ship['id']}/scans", headers=auth("disp.kiran"),
+        json={"token": pkg["token"], "client_event_id": original_wire["client_event_id"], "device_id": "dev-a1"},
+    ).json()
+    assert online["decision"] == "ACCEPTED"
+    dev = db.get(m.Device, "dev-a1")
+    # Seed the durable history that 0010 would backfill, rather than authoring a new exact claim.
+    # This is a fresh test database. The historical row and its checkpoint are created atomically.
+    db.add(m.DeviceEvent(
+        device_id=dev.id, seq=1, client_event_id=original_wire["client_event_id"],
+        prev_hash=GEN, hash=original_wire["hash"], chain_version=1, local_decision="ONLINE",
+        scanned_at=datetime.fromisoformat(original_wire["scanned_at"]), operator_id=dev.operator_id,
+        scan_id=online["scan_id"], outcome="DUPLICATE", snapshot_id=sid,
+        claimed_snapshot_id=sid, claim_recorded=True, claim_exact=False,
+    ))
+    dev.last_seq, dev.head_hash = 1, original_wire["hash"]
+    db.commit()
     response = sync(client, auth, "dev-a1", sid, [original_wire])
-    assert response.status_code == 200 and response.json()["results"][0]["outcome"] == "DUPLICATE"
+    assert response.status_code == 200, response.json()
+    old = response.json()["results"][0]
+    assert old["outcome"] == "DUPLICATE" and old["original_outcome"] == "ACCEPTED"
+    assert old["scan"]["scan_id"] == online["scan_id"]
+
+    # The same substitution must fail for a new v1 row, even when the batch carries the same snapshot.
+    exact = ev("dev-a1", 2, original_wire["hash"], pkg["token"], ship["id"], "ONLINE", snapshot_id=sid)
+    assert sync(client, auth, "dev-a1", sid, [exact]).status_code == 200
+    db.expire_all()
+    assert db.get(m.DeviceEvent, (dev.id, 2)).claim_exact is True
+    changed = sync(client, auth, "dev-a1", sid, [{**exact, "snapshot_id": None}])
+    assert changed.status_code == 409 and changed.json()["error"]["code"] == "EVENT_CONTENT_CHANGED"
+    assert sync(client, auth, "dev-a1", sid, [exact]).json()["chain"]["server_seq"] == 2
 
 
 def test_r2_losing_both_online_and_first_sync_replies_preserves_decision(client, auth, db):
@@ -742,6 +781,52 @@ def test_final45_missing_manifested_crate_blocks_authoritative_departure(client,
     assert_no_departure(db, ship["id"])
 
 
+
+def test_release5911_discrepancy_resolution_requires_fresh_rescan(client, auth, db):
+    import json
+    from tests.test_dispatch import scan
+
+    first, _ = recovery_sessions(client, auth, db)
+    ship, sid, _ = first
+    found, missing = manifest_labels(db, ship["id"])
+    response = client.post(
+        f"{API}/offline/snapshots/{sid}/recovery-record", headers=auth("qe.ananya"),
+        files={"file": ("recount.pdf", review_record_bytes("Synthetic: one manifested crate missing"), "application/pdf")},
+        data={"disposition": "DISCREPANCY_SEGREGATED", "counted_packages": json.dumps([found]),
+              "locations": '["TRUCK","STAGING_LANE"]', "note": "Missing crate was not found in either location."},
+    )
+    assert response.status_code == 200, response.json()
+    view = response.json()
+    assert view["settlement"] == "RECOVERED" and view["cargo_reconciled"] is False
+    [task_id] = view["discrepancy_task_ids"]
+    blocked = close(client, auth, ship["id"])
+    assert blocked.status_code == 409 and any(
+        b["code"] == "PHYSICAL_TASK_OPEN" and b["task_id"] == task_id
+        for b in blocked.json()["error"]["details"]["blockers"]
+    )
+    assert depart(client, auth("disp.kiran"), ship["id"]).status_code == 409
+    assert_no_departure(db, ship["id"])
+    task = db.get(m.SegregationTask, task_id)
+    assert task.shipment_id == ship["id"] and task.type == "MANIFEST_DISCREPANCY"
+    pkg = db.get(m.Package, task.package_id)
+    load = db.scalar(select(m.Load).where(m.Load.package_id == pkg.id, m.Load.removed_at.is_(None)))
+    original_scan = db.get(m.Scan, load.accepted_scan_id)
+    old_id, token = original_scan.client_event_id, pkg.token
+
+    endpoint = f"{API}/segregation-tasks/{task_id}/complete"
+    reason = {"reason": "Synthetic fixture: crate still missing, removed from manifest"}
+    assert client.post(endpoint, headers=auth("disp.kiran"), json=reason).status_code == 403
+    assert client.post(endpoint, headers=auth("qe.ananya"), json=reason).status_code == 200
+    assert manifest_labels(db, ship["id"]) == [found]
+    assert close(client, auth, ship["id"]).status_code == 409
+    retried = scan(client, auth, ship["id"], token, old_id)
+    assert retried.status_code == 200 and retried.json()["replay"] is True
+    assert manifest_labels(db, ship["id"]) == [found]
+    assert scan(client, auth, ship["id"], token, "fixture-crate-found-fresh-scan").json()["decision"] == "ACCEPTED"
+    assert manifest_labels(db, ship["id"]) == sorted([found, missing])
+    assert close(client, auth, ship["id"]).status_code == 200
+    assert depart(client, auth("disp.kiran"), ship["id"]).status_code == 200
+
 def test_final45_raw_json_rejects_coerced_integer_fields(client, auth, db):
     import json
 
@@ -799,3 +884,107 @@ def test_final45_cross_device_collision_preserves_losing_reconciliation(client, 
     persisted = db.get(m.DeviceEvent, ("dev-b2", 1))
     assert persisted.outcome == "CONFLICT" and persisted.scan_id is None
     assert db.get(m.Device, "dev-b2").head_hash == event_b["hash"]
+
+
+
+def test_release5911_recovery_insert_wins_over_concurrent_generic_upload(client, auth, db, monkeypatch):
+    import hashlib
+    from threading import Event
+    from app.features.offline_scanner import service
+
+    first, _ = recovery_sessions(client, auth, db)
+    ship, sid, task = first
+    data = review_record_bytes("Synthetic: dedicated recount wins the evidence insert")
+    counted = manifest_labels(db, ship["id"])
+    inserted, release = Event(), Event()
+    original = service.put_evidence
+
+    def pause_after_insert(*args, **kwargs):
+        sha = original(*args, **kwargs)
+        inserted.set()
+        if not release.wait(20):
+            raise RuntimeError("Timed out waiting for the concurrent upload")
+        return sha
+
+    def upload():
+        return client.post(
+            f"{API}/evidence", headers=auth("qm.farhan"),
+            files={"file": ("generic.pdf", data, "application/pdf")}, data={"purpose": "OTHER"},
+        )
+
+    monkeypatch.setattr(service, "put_evidence", pause_after_insert)
+    auth("qe.ananya")
+    auth("qm.farhan")
+    with ThreadPoolExecutor(2) as pool:
+        pending = pool.submit(attach_recovery, client, auth, sid, data, counted)
+        try:
+            assert inserted.wait(10)
+            generic = pool.submit(upload)
+            _waiting_on_locks(1)
+        finally:
+            release.set()
+        dedicated = pending.result(timeout=30)
+        other = generic.result(timeout=30)
+    assert dedicated.status_code == 200 and dedicated.json()["settlement"] == "RECOVERED"
+    assert other.status_code in (200, 201)
+    sha = hashlib.sha256(data).hexdigest()
+    assert other.json()["sha256"] == sha
+    row = db.get(m.RecoveryRecord, sha)
+    assert (row.snapshot_id, row.shipment_id, row.task_id) == (sid, ship["id"], task)
+    assert db.get(m.Evidence, sha).created_by == row.attested_by
+    assert db.get(m.User, row.attested_by).username == "qe.ananya"
+
+
+def test_release5911_duplicate_members_rejected_with_content_type_omitted(client, auth, db):
+    import json
+
+    _, _, _, pkg, _, ship = setup(client, auth, db)
+    assert snap(client, auth, ship["id"]).status_code == 200
+    event = ev("dev-a1", 1, GEN, pkg["token"], ship["id"], "ONLINE", version=2)
+    body = json.dumps({"device_id": "dev-a1", "events": [event]}, separators=(",", ":"))
+    raw = body.replace('"seq":1', '"seq":1,"seq":1', 1)
+    assert raw != body
+    request = client.build_request("POST", f"{API}/sync/scans", headers=auth("disp.kiran"), content=raw.encode())
+    assert "content-type" not in request.headers
+    response = client.send(request)
+    assert response.status_code in (400, 415, 422), f"Undeclared JSON with a duplicate member returned HTTP {response.status_code}"
+    db.expire_all()
+    assert db.get(m.Device, "dev-a1").last_seq == 0
+
+
+def test_release5911_distinct_conflicts_keep_distinct_tasks_and_replay(client, auth, db):
+    from app.features.passport_crypto.service import chain_hash
+    from tests.test_dispatch import scan
+
+    _, _, order, pkg_a, pkg_b, a = setup(client, auth, db)
+    response = client.post(
+        f"{API}/shipments", headers=auth("disp.kiran"),
+        json={"order_id": order["id"], "vehicle_no": "FIXTURE-B", "dock": "Test dock B"},
+    )
+    assert response.status_code == 201
+    b = response.json()
+    sid_a = snap(client, auth, a["id"], device="dev-a1").json()["snapshot_id"]
+    sid_b = snap(client, auth, b["id"], device="dev-b2").json()["snapshot_id"]
+    id_b = "fixture-event"
+    assert scan(client, auth, a["id"], pkg_a["token"], id_b).json()["decision"] == "ACCEPTED"
+    assert settle(client, auth, sid_a).status_code == 200
+
+    first = ev("dev-a1", 1, GEN, pkg_b["token"], a["id"], "PROVISIONAL_ACCEPT", version=2, snapshot_id=sid_a)
+    first["client_event_id"] = "dev-b2:" + id_b
+    first["hash"] = chain_hash(GEN, first)
+    owned = sync(client, auth, "dev-a1", None, [first]).json()["results"][0]
+    assert owned["outcome"] == "CONFLICT" and owned["segregation_task_id"]
+
+    other = ev("dev-b2", 1, GEN, pkg_b["token"], b["id"], "PROVISIONAL_ACCEPT", version=2, snapshot_id=sid_b)
+    other["client_event_id"] = id_b
+    other["hash"] = chain_hash(GEN, other)
+    refusal = sync(client, auth, "dev-b2", None, [other]).json()["results"][0]
+    replay = sync(client, auth, "dev-b2", None, [other]).json()["results"][0]
+    assert refusal["outcome"] == "CONFLICT"
+    assert replay["outcome"] == "DUPLICATE" and replay["original_outcome"] == "CONFLICT"
+    assert refusal["segregation_task_id"] and refusal["segregation_task_id"] != owned["segregation_task_id"], (
+        f"Distinct conflict lacks its own task: first={owned['segregation_task_id']}, "
+        f"second={refusal['segregation_task_id']}, replay={replay['segregation_task_id']}"
+    )
+    assert replay["segregation_task_id"] == refusal["segregation_task_id"]
+    assert db.get(m.SegregationTask, refusal["segregation_task_id"]).shipment_id == b["id"]
