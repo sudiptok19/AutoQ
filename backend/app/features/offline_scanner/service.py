@@ -8,8 +8,9 @@ Authorization
     SUPERSEDED    the device refreshed with an empty queue: its OLDER snapshots for that shipment are settled, never
                   the one just issued (that one authorizes further captures)
     RECOVERED     a lost device: a Quality Manager REQUESTS recovery (offline authority ends at once, a
-                  DEVICE_RECONCILIATION task is raised), and the snapshot settles only with linked physical
-                  reconciliation evidence or when that task is completed
+                  DEVICE_RECONCILIATION task is raised), and the snapshot settles only when a quality engineer
+                  attaches the recount record made for it. A recount that misses a manifested crate settles the
+                  snapshot (the inspection is done) but leaves a MANIFEST_DISCREPANCY release blocker per crate
   "Empty queue at the head" binds the terminal sequence AND hash. Expiry settles nothing.
 - Load authority is judged at RECEIPT: a provisional event gains automatic load authority only if the server receives
   it while its snapshot is unsettled, not under recovery and not yet expired. Anything received later needs physical
@@ -43,7 +44,7 @@ from app.core import audit, outbox
 from app.core.auth import Principal
 from app.core.errors import ApiError
 from app.core.ids import new_id
-from app.core.storage import put_evidence, sniff
+from app.core.storage import EvidenceExists, put_evidence, sniff
 from app.core.signing import load_signing_key, register_active_key
 from app.db import models as m
 from app.db.locking import lock_set
@@ -221,8 +222,8 @@ def _lock_recovery(db: Session, snapshot_id: str) -> tuple[m.Device, m.Shipment,
 def recover(db: Session, p: Principal, snapshot_id: str, reason: str, evidence_ids: list[str] | None = None) -> dict:
     """Lost or unavailable device. Recovery ends the snapshot's offline authority at once, but does not by itself clear
     the shipment: nothing is assumed reconciled. It raises a DEVICE_RECONCILIATION task, and settles only when a quality
-    engineer or manager attaches the physical reconciliation record made for it (`attach_recovery_record`), or completes
-    that task with a recorded disposition. A generic upload is never accepted as that record."""
+    engineer or manager attaches the physical reconciliation record made for it (`attach_recovery_record`). Neither a
+    generic upload nor a bare task completion is accepted: only the bound record states what was counted."""
     dev, ship, sn = _lock_recovery(db, snapshot_id)
     if sn.settled_at:
         raise ApiError(409, "SNAPSHOT_SETTLED", f"Already settled ({sn.settlement})", snapshot_view(db, sn))
@@ -291,8 +292,9 @@ def attach_recovery_record(db: Session, p: Principal, snapshot_id: str, data: by
     if set(locations) != set(RECOVERY_LOCATIONS):
         raise bad("RECONCILIATION_SCOPE_INCOMPLETE", "Count both the truck and the staging lane", {"field": "locations", "required": list(RECOVERY_LOCATIONS)})
     note = note.strip()
-    manifest = sorted(db.scalars(select(m.Package.label).join(m.Load, m.Load.package_id == m.Package.id)
-                                 .where(m.Load.shipment_id == ship.id, m.Load.removed_at.is_(None))))
+    loaded = dict(db.execute(select(m.Package.label, m.Package.id).join(m.Load, m.Load.package_id == m.Package.id)
+                             .where(m.Load.shipment_id == ship.id, m.Load.removed_at.is_(None))).all())
+    manifest = sorted(loaded)
     counted = sorted(dict.fromkeys(x.strip() for x in counted_packages if x.strip()))
     if disposition == "MATCHES_MANIFEST" and counted != manifest:
         raise bad("COUNT_MISMATCH", "The counted crates differ from the manifest: record DISCREPANCY_SEGREGATED with what was done",
@@ -305,40 +307,48 @@ def attach_recovery_record(db: Session, p: Principal, snapshot_id: str, data: by
     sha = hashlib.sha256(data).hexdigest()
     if db.get(m.Evidence, sha):
         raise bad("EVIDENCE_NOT_LINKED", "This exact file was stored before; attach the record made for this recovery", {"sha256": sha})
-    scope = {"locations": sorted(locations), "packages": counted, "note": note or None}
+    missing, extra = sorted(set(manifest) - set(counted)), sorted(set(counted) - set(manifest))
+    scope = {"locations": sorted(locations), "packages": counted, "note": note or None, "missing": missing, "extra": extra}
     try:
-        with db.begin_nested():   # a concurrent attach of the same bytes anywhere loses here (digest is the key)
-            put_evidence(db, data, media, "UPLOAD", p.id)
+        with db.begin_nested():
+            # This transaction must CREATE the evidence row: if any other writer (another recovery, or a generic upload,
+            # even one still uncommitted) holds or wins the digest, the file is not this recovery's record.
+            put_evidence(db, data, media, "UPLOAD", p.id, exclusive=True)
             db.add(m.RecoveryRecord(sha256=sha, snapshot_id=sn.id, task_id=task.id, shipment_id=ship.id, attested_by=p.id,
                                     disposition=disposition, counted_scope=scope, manifest=manifest))
             db.flush()
+    except EvidenceExists:
+        raise bad("EVIDENCE_NOT_LINKED", "This exact file was stored by another request; attach the record made for this recovery", {"sha256": sha})
     except IntegrityError:
         raise bad("EVIDENCE_NOT_LINKED", "This record was already attached to another recovery", {"sha256": sha})
+    # The inspection is complete; the cargo is not reconciled until every manifested crate it did not find is resolved.
+    # Each one stays a release blocker (close and departure) until a quality engineer records it: it leaves the manifest,
+    # and a crate that turns up is loaded again only by a fresh scan through the gate.
+    discrepancies = []
+    for label in missing:
+        discrepancies.append(segregation.create(
+            db, type="MANIFEST_DISCREPANCY", dedupe_key=f"recount-missing:{sn.id}:{loaded[label]}", package_id=loaded[label], shipment_id=ship.id,
+            reason=f"Recovery recount of {ship.code} (record {sha[:12]}) did not find manifested crate {label} on the truck or in staging. "
+                   f"Locate it; it comes off the manifest, and is loaded again only by a fresh scan.",
+            consignee_action={"action": segregation.ACTION["MANIFEST_DISCREPANCY"], "package": label, "shipment": ship.code}))
     now = datetime.now(UTC)
     record = {"sha256": sha, "media_type": media, "evidence_source": "UPLOAD", "uploaded_by": p.username, "uploaded_at": _iso(now),
               "for_snapshot": sn.id, "recovery_task_id": task.id, "shipment_id": ship.id, "disposition": disposition, "counted_scope": scope,
-              "manifest": manifest, "filename": (filename or "record")[:120]}
+              "manifest": manifest, "filename": (filename or "record")[:120], "discrepancy_task_ids": discrepancies}
     sn.recovery_evidence = [*(sn.recovery_evidence or []), record]
     _settle(db, sn, "RECOVERED", p.id, dev, f"Physical reconciliation: {disposition}" + (f" — {note}" if note else ""), now)
     task.status, task.completed_by, task.completed_at = "COMPLETED", p.id, now
-    task.completion_reason = f"{disposition}: counted {len(counted)} crate(s) on the truck and in staging (record {sha[:12]})" + (f"; {note}" if note else "")
+    task.completion_reason = (f"{disposition}: counted {len(counted)} crate(s) on the truck and in staging (record {sha[:12]})"
+                              + (f"; not found: {', '.join(missing)}" if missing else "") + (f"; not on the manifest: {', '.join(extra)}" if extra else "")
+                              + (f"; {note}" if note else ""))
     db.flush()
     audit.append(db, p.username, "OFFLINE_DEVICE_RECOVERED", "device", dev.id, task.completion_reason,
                  data={"snapshot": sn.id, "shipment": ship.id, "task": task.id, "evidence": [sha], "disposition": disposition,
-                       "counted": counted, "manifest": manifest, "server_seq": dev.last_seq, "server_head": dev.head_hash})
-    outbox.emit(db, "DISPATCH_STATE_CHANGED", "SHIPMENT", ship.id, reason_codes=["DEVICE_RECOVERED"], payload={"snapshot_id": sn.id, "task_id": task.id})
-    return snapshot_view(db, sn)
-
-
-def complete_recovery(db: Session, p: Principal, task: m.SegregationTask, now: datetime) -> None:
-    """Called inside segregation.complete (shipment already locked) when a DEVICE_RECONCILIATION task is completed:
-    the physical reconciliation is done, so the lost device's snapshot settles."""
-    sn = db.scalars(select(m.OfflineSnapshot).where(m.OfflineSnapshot.recovery_task_id == task.id).with_for_update()
-                    .execution_options(populate_existing=True)).first()
-    if sn and not sn.settled_at:
-        dev = db.get(m.Device, sn.device_id)
-        _settle(db, sn, "RECOVERED", p.id, dev, f"Reconciled physically: {task.completion_reason}", now)
-        sn.recovery_evidence = [*(sn.recovery_evidence or []), {"task_id": task.id}]
+                       "counted": counted, "manifest": manifest, "missing": missing, "extra": extra, "discrepancy_tasks": discrepancies,
+                       "server_seq": dev.last_seq, "server_head": dev.head_hash})
+    outbox.emit(db, "DISPATCH_STATE_CHANGED", "SHIPMENT", ship.id, reason_codes=["DEVICE_RECOVERED"] + (["MANIFEST_DISCREPANCY"] if missing else []),
+                payload={"snapshot_id": sn.id, "task_id": task.id, "discrepancy_task_ids": discrepancies})
+    return {**snapshot_view(db, sn), "cargo_reconciled": not missing, "discrepancy_task_ids": discrepancies}
 
 
 # ── sync ───────────────────────────────────────────────────────────────────
@@ -358,6 +368,22 @@ def _verify_batch(head: str, last_seq: int, events: list[dict]) -> tuple[list[di
     return old, new, None
 
 
+def _conflict_key(device_id: str, client_event_id: str) -> str:
+    return f"offline:{device_id}:{client_event_id}"
+
+
+def _conflict_task(db: Session, prior: m.DeviceEvent) -> m.SegregationTask | None:
+    """The task this device's CONFLICT raised. A provenance conflict is keyed by device; a refused load is keyed by the
+    scan it created, which only the event id's owner can have (scans.client_event_id is globally unique)."""
+    own = db.scalars(select(m.SegregationTask).where(m.SegregationTask.dedupe_key == _conflict_key(prior.device_id, prior.client_event_id))).first()
+    if own:
+        return own
+    # Event-id key (a refused load, and provenance conflicts recorded before keys were per device): it is this event's
+    # only if it names the same scan as this event (both none for a provenance conflict).
+    task = db.scalars(select(m.SegregationTask).where(m.SegregationTask.dedupe_key == f"offline:{prior.client_event_id}")).first()
+    return task if task and task.scan_id == prior.scan_id else None
+
+
 def _replay_result(db: Session, prior: m.DeviceEvent, e: dict) -> dict:
     sc = db.get(m.Scan, prior.scan_id) if prior.scan_id else None
     # The business outcome is the one first decided. An ONLINE event first reconciled as DUPLICATE carries its linked
@@ -366,7 +392,7 @@ def _replay_result(db: Session, prior: m.DeviceEvent, e: dict) -> dict:
     res = {"client_event_id": e["client_event_id"], "seq": e["seq"], "outcome": "DUPLICATE", "original_outcome": original,
            "recorded_disposition": prior.outcome, "scan": dispatch.scan_view(db, sc, replay=True) if sc else None, "note": "Already synced"}
     if prior.outcome == "CONFLICT":   # the first response may never have reached the phone: repeat the physical instruction
-        task = db.scalars(select(m.SegregationTask).where(m.SegregationTask.dedupe_key == f"offline:{e['client_event_id']}")).first()
+        task = _conflict_task(db, prior)
         res |= {"note": task.reason if task else "Conflict recorded at first sync; a quality engineer must review this event",
                 "segregation_task_id": task.id if task else None, "segregation_task_status": task.status if task else None}
     return res
@@ -410,9 +436,9 @@ def sync(db: Session, p: Principal, device_id: str, snapshot_id: str | None, eve
                            {"seq": e["seq"], "field": "chain_version", "original": prior.chain_version})
         claim = e.get("snapshot_id")
         # Before R2 a v1 explicit null was replaced by the batch snapshot, and that effective claim is what was stored.
-        # A RETRY of such an already-committed event (same content, same batch) still matches it. Only replays reach
-        # this loop: a new capture never gets the fallback.
-        if e["seq"] in legacy_null and prior.chain_version == 1 and prior.claimed_snapshot_id == snapshot_id:
+        # A RETRY of such an already-committed HISTORICAL event (recorded before 0010, claim_exact false; same content,
+        # same batch) still matches it. Only replays reach this loop: a new capture never gets the fallback.
+        if e["seq"] in legacy_null and not prior.claim_exact and prior.chain_version == 1 and prior.claimed_snapshot_id == snapshot_id:
             claim = snapshot_id
         if (prior.claim_recorded or prior.claimed_snapshot_id is not None) and claim != prior.claimed_snapshot_id:
             raise ApiError(409, "EVENT_CONTENT_CHANGED", f"Event seq {e['seq']} now cites a different snapshot than when it was synced",
@@ -501,8 +527,9 @@ def _provenance_conflict(db: Session, p: Principal, device_id: str, e: dict, pri
                  data={"client_event_id": e["client_event_id"], "recorded_scan": prior.id, "seq": e["seq"], "local_decision": e["local_decision"]})
     raise_alert(db, type="OFFLINE_CONFLICT", severity="HIGH", entity_type="DEVICE", entity_id=device_id, reason_codes=["EVENT_PROVENANCE_MISMATCH"],
                 details={"client_event_id": e["client_event_id"], "device_id": device_id, "recorded_scan": prior.id},
-                dedupe_key=f"provenance:{e['client_event_id']}", audible=physical)
-    task = segregation.create(db, type=kind or "SEGREGATION_REQUIRED", dedupe_key=f"offline:{e['client_event_id']}", shipment_id=ship.id if ship else None,
+                dedupe_key=f"provenance:{device_id}:{e['client_event_id']}", audible=physical)
+    # Keyed by device: another device may reuse the same id, and each capture owes its own physical check.
+    task = segregation.create(db, type=kind or "SEGREGATION_REQUIRED", dedupe_key=_conflict_key(device_id, e["client_event_id"]), shipment_id=ship.id if ship else None,
                               reason=note, consignee_action=action) if physical else None
     return note, task
 
@@ -605,7 +632,7 @@ def _apply(p: Principal, device_id: str, e: dict) -> dict:
         valid_assoc = snap is not None and ship is not None and snap.device_id == device_id and snap.operator_id == p.id \
             and snap.shipment_id == ship.id
         db.add(m.DeviceEvent(device_id=device_id, seq=e["seq"], client_event_id=e["client_event_id"], prev_hash=e["prev_hash"], hash=e["hash"],
-                             snapshot_id=snap.id if valid_assoc else None, claimed_snapshot_id=claim, claim_recorded=True, chain_version=version, scan_id=view["scan_id"] if view else None,
+                             snapshot_id=snap.id if valid_assoc else None, claimed_snapshot_id=claim, claim_recorded=True, claim_exact=True, chain_version=version, scan_id=view["scan_id"] if view else None,
                              local_decision=ld, outcome=outcome, scanned_at=scanned_at, operator_id=p.id))
         dev.last_seq, dev.head_hash = e["seq"], e["hash"]
         dev.chain_version_high = max(dev.chain_version_high, version)

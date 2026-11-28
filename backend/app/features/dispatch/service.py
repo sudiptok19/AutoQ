@@ -81,6 +81,7 @@ def shipment_view(db: Session, s: m.Shipment, *, scans: bool = True) -> dict:
     moves = list(db.scalars(select(m.MovementEvent).where(m.MovementEvent.shipment_id == s.id).order_by(m.MovementEvent.occurred_at)))
     out = {"id": s.id, "code": s.code, "order_id": s.order_id, "vehicle_no": s.vehicle_no, "dock": s.dock, "status": s.status, "manifest_sha256": s.manifest_sha256,
            "loaded_package_ids": [ld.package_id for ld in loads], "loaded_units": sum(ld.unit_count for ld in loads), "expected_units": expected_units(db, s),
+           "loaded_packages": [{"id": ld.package_id, "label": db.get(m.Package, ld.package_id).label, "units": ld.unit_count} for ld in loads],
            "movements": [{"type": mv.type, "location": mv.location, "occurred_at": _iso(mv.occurred_at), "recorded_at": _iso(mv.recorded_at)} for mv in moves],
            "closed_at": _iso(s.closed_at), "created_at": _iso(s.created_at)}
     from app.features.offline_scanner.service import outstanding_for_shipment
@@ -91,11 +92,14 @@ def shipment_view(db: Session, s: m.Shipment, *, scans: bool = True) -> dict:
     return out
 
 
+RELEASE_BLOCKING_TASKS = ("REMOVAL_REQUIRED", "SEGREGATION_REQUIRED", "DEVICE_RECONCILIATION", "MANIFEST_DISCREPANCY")
+
+
 def open_physical_tasks(db: Session, shipment_id: str) -> list[m.SegregationTask]:
     """Unload/segregate orders still open against this shipment, including crates that never made it onto the manifest
     (an offline-staged load the server refused). The truck may not leave until each has a recorded disposition."""
     return list(db.scalars(select(m.SegregationTask).where(m.SegregationTask.shipment_id == shipment_id, m.SegregationTask.status == "OPEN",
-                                                           m.SegregationTask.type.in_(("REMOVAL_REQUIRED", "SEGREGATION_REQUIRED", "DEVICE_RECONCILIATION")))
+                                                           m.SegregationTask.type.in_(RELEASE_BLOCKING_TASKS))
                            .order_by(m.SegregationTask.created_at)))
 
 
@@ -107,14 +111,16 @@ def _reconciliation_blockers(db: Session, s: m.Shipment) -> list[dict]:
     for o in outstanding_for_shipment(db, s.id):
         out.append({"code": "SNAPSHOT_UNSETTLED", "device_id": o["device_id"], "snapshot_id": o["snapshot_id"],
                     "message": f"Device {o['device_id']} ({o['operator']}) holds an offline authorization issued {o['issued_at']}"
-                               + (" — recovery requested: complete its physical reconciliation task or attach reconciliation evidence"
+                               + (" — recovery requested: a quality engineer must attach the recount record for it"
                                   if o["recovery_requested_at"] else
                                   f"{' (expired, but its captures may still be on the phone)' if o['expired'] else ''} — end the offline session "
                                   "on the device, or a Quality Manager must recover it")})
     for t in open_physical_tasks(db, s.id):
         pkg = db.get(m.Package, t.package_id) if t.package_id else None
-        out.append({"code": "PHYSICAL_TASK_OPEN", "task_id": t.id, "package_id": t.package_id,
-                    "message": f"{t.type.replace('_', ' ').lower()} {pkg.label if pkg else '(unidentified crate)'} is still open — record what was done first"})
+        msg = (f"recount did not find manifested crate {pkg.label if pkg else '?'} — a quality engineer must resolve it (it leaves the manifest; "
+               "rescan it if found)" if t.type == "MANIFEST_DISCREPANCY" else
+               f"{t.type.replace('_', ' ').lower()} {pkg.label if pkg else '(unidentified crate)'} is still open — record what was done first")
+        out.append({"code": "PHYSICAL_TASK_OPEN", "task_id": t.id, "task_type": t.type, "package_id": t.package_id, "message": msg})
     return out
 
 

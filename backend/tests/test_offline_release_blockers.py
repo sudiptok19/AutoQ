@@ -117,11 +117,13 @@ def test_lost_device_recovery_needs_physical_reconciliation_before_release(clien
     assert r["outcome"] == "CONFLICT" and "SNAPSHOT_RECOVERED" in r["note"]
     tid = req["recovery_task_id"]
     assert client.post(f"{API}/segregation-tasks/{tid}/complete", json={"reason": "counted"}, headers=auth("disp.kiran")).status_code == 403
-    done = client.post(f"{API}/segregation-tasks/{tid}/complete", json={"reason": "Counted Dock 3 truck and lane: 2 crates, both on the manifest"},
-                       headers=auth("qe.ananya")).json()
-    assert done["status"] == "COMPLETED"
+    # A bare completion states nothing about what was counted: only the bound recount record settles the recovery.
+    bare = client.post(f"{API}/segregation-tasks/{tid}/complete", json={"reason": "Counted Dock 3 truck and lane: 2 crates, both on the manifest"},
+                       headers=auth("qe.ananya"))
+    assert bare.status_code == 409 and bare.json()["error"]["code"] == "RECONCILIATION_RECORD_REQUIRED"
+    assert attach(client, auth, sid, counted=manifest_labels(db, shp["id"])).status_code == 200
     sn = db.get(m.OfflineSnapshot, sid); db.refresh(sn)
-    assert sn.settlement == "RECOVERED" and sn.recovery_evidence == [{"task_id": tid}] and "Counted Dock 3" in sn.settlement_reason
+    assert sn.settlement == "RECOVERED" and sn.recovery_evidence[0]["recovery_task_id"] == tid
     # The late capture's own task (crate is also legitimately loaded) is verified by a QE; then the truck may go.
     assert client.post(f"{API}/segregation-tasks/{r['segregation_task_id']}/complete", json={"reason": "Verified: one crate, loaded online"},
                        headers=auth("qe.ananya")).status_code == 200

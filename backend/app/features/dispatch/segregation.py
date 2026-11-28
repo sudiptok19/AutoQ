@@ -17,6 +17,7 @@ ACTION = {"REMOVAL_REQUIRED": "Physically unload and segregate the package befor
           "SEGREGATION_REQUIRED": "Offline-staged load rejected on sync: segregate the package",
           "IN_TRANSIT_RECALL": "Contact carrier/consignee: intercept and quarantine on arrival",
           "DEVICE_RECONCILIATION": "Physically reconcile the truck and staging lane against the manifest",
+          "MANIFEST_DISCREPANCY": "Recount did not find this manifested crate: locate it; it comes off the manifest and is rescanned only if found",
           "NOTIFY_CUSTOMER": "Notify the consignee and arrange return or containment"}
 
 
@@ -56,10 +57,22 @@ def complete(db: Session, p: Principal, task_id: str, reason: str) -> dict:
     SEGREGATION_REQUIRED (an offline load the server refused): that event never created a load, so any active load on
     the package belongs to a different, accepted scan (same truck or another). It is never removed here.
     Either way, a package recorded as loaded where the task does not expect it is a conflicting physical location:
-    a Quality Engineer/Manager must verify where the crate really is and record the resolution; the load is unchanged."""
+    a Quality Engineer/Manager must verify where the crate really is and record the resolution; the load is unchanged.
+    MANIFEST_DISCREPANCY (a recovery recount did not find a manifested crate): a Quality Engineer/Manager resolves it, and
+    the crate comes off this manifest. If it is found, it is loaded again only through a fresh scan through the gate.
+    DEVICE_RECONCILIATION is never completed here: it is settled by the recount record bound to it, which carries
+    what was counted (POST /offline/snapshots/{id}/recovery-record)."""
     t0 = db.get(m.SegregationTask, task_id)
     if not t0:
         raise ApiError(404, "TASK_NOT_FOUND", "Segregation task not found")
+    if t0.type == "DEVICE_RECONCILIATION":
+        if not p.has("quality_engineer", "quality_manager"):
+            raise ApiError(403, "ROLE_FORBIDDEN", "A lost device's physical reconciliation is signed off by a quality engineer or manager")
+        raise ApiError(409, "RECONCILIATION_RECORD_REQUIRED", "Attach the recount record for this recovery: it states what was counted and "
+                       "leaves a discrepancy task for every manifested crate that was not found",
+                       {"task_id": t0.id, "endpoint": "POST /offline/snapshots/{snapshot_id}/recovery-record"})
+    if t0.type == "MANIFEST_DISCREPANCY" and not p.has("quality_engineer", "quality_manager"):
+        raise ApiError(403, "ROLE_FORBIDDEN", "A missing manifested crate is resolved by a quality engineer or manager")
     locks = lock_set(db)
     pkg = None
     if t0.package_id:
@@ -73,8 +86,8 @@ def complete(db: Session, p: Principal, task_id: str, reason: str) -> dict:
         raise ApiError(409, "TASK_COMPLETED", "Task already completed")
     now = datetime.now(UTC)
     unloaded, elsewhere, reopened = False, None, None
-    if t.type in ("REMOVAL_REQUIRED", "SEGREGATION_REQUIRED") and load is not None:
-        if t.type == "REMOVAL_REQUIRED" and (t.shipment_id is None or load.shipment_id == t.shipment_id):
+    if t.type in ("REMOVAL_REQUIRED", "SEGREGATION_REQUIRED", "MANIFEST_DISCREPANCY") and load is not None:
+        if t.type in ("REMOVAL_REQUIRED", "MANIFEST_DISCREPANCY") and (t.shipment_id is None or load.shipment_id == t.shipment_id):
             ship = db.get(m.Shipment, load.shipment_id)
             if ship.status in ("IN_TRANSIT", "DELIVERED"):
                 raise ApiError(409, "PACKAGE_DEPARTED", "Package already departed; use an in-transit recall task")
@@ -91,12 +104,7 @@ def complete(db: Session, p: Principal, task_id: str, reason: str) -> dict:
                 raise ApiError(409, "LOCATION_CONFLICT_REVIEW", f"{pkg.label} is recorded as loaded on {elsewhere.code} by another accepted scan. "
                                "A quality engineer must verify where the crate physically is; that load is not changed by this task.",
                                {"package": pkg.label, "recorded_on": elsewhere.code, "task_shipment_id": t.shipment_id})
-    if t.type == "DEVICE_RECONCILIATION" and not p.has("quality_engineer", "quality_manager"):
-        raise ApiError(403, "ROLE_FORBIDDEN", "A lost device's physical reconciliation is signed off by a quality engineer or manager")
     t.status, t.completed_by, t.completed_at, t.completion_reason = "COMPLETED", p.id, now, reason
-    if t.type == "DEVICE_RECONCILIATION":
-        from app.features.offline_scanner.service import complete_recovery   # (circular at import time)
-        complete_recovery(db, p, t, now)
     db.flush()
     data = {"type": t.type, "unloaded": unloaded}
     if elsewhere:

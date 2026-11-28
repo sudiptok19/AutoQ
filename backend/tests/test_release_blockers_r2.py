@@ -183,15 +183,14 @@ def test_one_record_has_one_consumer_under_concurrency(client, auth, db, monkeyp
     assert len(settled) == 1 and db.scalar(select(m.RecoveryRecord.snapshot_id)) == settled[0]
 
 
-def test_task_completion_still_settles_with_an_attributable_disposition(client, auth, db):
+def test_bare_task_completion_never_settles_a_recovery(client, auth, db):
     *_, shp = loaded_online(client, auth, db)
     sid = snap(client, auth, shp["id"]).json()["snapshot_id"]
     task = recover(client, auth, sid).json()["recovery_task_id"]
     r = client.post(f"{API}/segregation-tasks/{task}/complete", json={"reason": "Counted truck and staging: matches the manifest"}, headers=auth("qe.ananya"))
-    assert r.status_code == 200
+    assert r.status_code == 409 and r.json()["error"]["code"] == "RECONCILIATION_RECORD_REQUIRED"
     db.expire_all()
-    sn = db.get(m.OfflineSnapshot, sid)
-    assert sn.settlement == "RECOVERED" and db.get(m.User, sn.settled_by).username == "qe.ananya"
+    assert db.get(m.OfflineSnapshot, sid).settled_at is None and db.get(m.SegregationTask, task).status == "OPEN"
 
 
 # ── 4. a refresh superseding a pending recovery ────────────────────────────────────────────────────────────────
@@ -378,6 +377,15 @@ def test_late_conflict_after_departure_gets_a_carrier_instruction_that_replays(c
 
 
 # ── R2 review: historical replay compatibility and lost responses ──────────────────────────────────────────────
+def _mark_historical(db, device_id, seq):
+    """Make a row look like one recorded before migration 0010 (device events are immutable outside migrations)."""
+    from sqlalchemy import text
+    db.execute(text("ALTER TABLE device_events DISABLE TRIGGER device_events_immutable"))
+    db.execute(text("UPDATE device_events SET claim_exact = false WHERE device_id = :d AND seq = :s"), {"d": device_id, "s": seq})
+    db.execute(text("ALTER TABLE device_events ENABLE TRIGGER device_events_immutable"))
+    db.commit()
+
+
 def test_replay_preserves_a_pre_r2_v1_effective_batch_claim(client, auth, db):
     from tests.test_chain_v2 import ev
     _, _, _, pkg, _, ship = setup(client, auth, db)
@@ -386,6 +394,9 @@ def test_replay_preserves_a_pre_r2_v1_effective_batch_claim(client, auth, db):
     wire["snapshot_id"] = None                                              # the phone sent an explicit null …
     first = sync(client, auth, "dev-a1", sid, [{**wire, "snapshot_id": sid}])   # … which pre-R2 stored as the batch claim
     assert first.status_code == 200 and db.get(m.DeviceEvent, ("dev-a1", 1)).claimed_snapshot_id == sid
+    # A row written by this server is exact: it does not get the historical substitution.
+    assert sync(client, auth, "dev-a1", sid, [wire]).status_code == 409
+    _mark_historical(db, "dev-a1", 1)                                       # as recorded before 0010
     r = sync(client, auth, "dev-a1", sid, [wire])
     assert r.status_code == 200 and r.json()["results"][0]["outcome"] == "DUPLICATE"
     assert r.json()["results"][0]["original_outcome"] == first.json()["results"][0]["outcome"]

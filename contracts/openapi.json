@@ -158,7 +158,6 @@
       "Body_recovery_record_api_v1_offline_snapshots__snapshot_id__recovery_record_post": {
         "properties": {
           "counted_packages": {
-            "default": "[]",
             "title": "Counted Packages",
             "type": "string"
           },
@@ -172,7 +171,6 @@
             "type": "string"
           },
           "locations": {
-            "default": "[\"TRUCK\", \"STAGING_LANE\"]",
             "title": "Locations",
             "type": "string"
           },
@@ -185,7 +183,9 @@
         },
         "required": [
           "file",
-          "disposition"
+          "disposition",
+          "counted_packages",
+          "locations"
         ],
         "title": "Body_recovery_record_api_v1_offline_snapshots__snapshot_id__recovery_record_post",
         "type": "object"
@@ -3342,7 +3342,7 @@
     },
     "/api/v1/offline/snapshots/{snapshot_id}/recovery-record": {
       "post": {
-        "description": "Settle a requested recovery with the physical recount made for it: the file is bound to this recovery's task,\nsnapshot and shipment, with who attested it and what they counted, and consumed in the same transaction.",
+        "description": "Settle a requested recovery with the physical recount made for it: the file is bound to this recovery's task,\nsnapshot and shipment, with who attested it and what they counted, and consumed in the same transaction.\nWhat was counted is always stated by the person: `counted_packages` and `locations` have no defaults.",
         "operationId": "recovery_record_api_v1_offline_snapshots__snapshot_id__recovery_record_post",
         "parameters": [
           {

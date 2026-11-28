@@ -24,15 +24,15 @@ export interface QueuedScan {
 /** What the server said about one event on sync. A DUPLICATE carries the ORIGINAL outcome (e.g. after a lost response). */
 export interface SyncResult { client_event_id: string; outcome: string; original_outcome?: string; note?: string; segregation_task_id?: string | null }
 
-/** The snapshot to cite for an event: the one recorded at capture, else (events queued before this field existed)
- *  the stored snapshot for its shipment whose validity window contains the capture time. */
+/** The snapshot to cite for an event (null = none). A recorded declaration is sent exactly as captured, an explicit
+ *  null included: cached authority is never substituted for it. Only a v1 entry queued before the field existed (the
+ *  field is ABSENT) is matched to the stored snapshot for its shipment whose validity window contains the capture time. */
 export function snapshotFor(ev: Pick<QueuedScan, 'snapshot_id' | 'shipment_id' | 'scanned_at' | 'local_decision' | 'chain_version'>,
-                            stored: { payload: Pick<SnapPayload, 'id' | 'shipment' | 'iat' | 'exp'> }[]): string | undefined {
-  if (ev.chain_version === 2) return ev.snapshot_id ?? undefined   // hashed: exactly what was captured, never back-filled
-  if (ev.snapshot_id) return ev.snapshot_id
-  if (ev.local_decision === 'ONLINE') return undefined
+                            stored: { payload: Pick<SnapPayload, 'id' | 'shipment' | 'iat' | 'exp'> }[]): string | null {
+  if (ev.chain_version === 2 || ev.snapshot_id !== undefined) return ev.snapshot_id ?? null   // as captured, never back-filled
+  if (ev.local_decision === 'ONLINE') return null
   const t = Date.parse(ev.scanned_at) / 1000
-  return stored.find(s => s.payload.shipment === ev.shipment_id && s.payload.iat <= t && t < s.payload.exp)?.payload.id
+  return stored.find(s => s.payload.shipment === ev.shipment_id && s.payload.iat <= t && t < s.payload.exp)?.payload.id ?? null
 }
 
 /** Queue status after sync. A conflict — first time or replayed after a lost response — always wins, because it carries

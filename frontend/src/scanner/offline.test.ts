@@ -96,8 +96,10 @@ describe('sync provenance and reconciliation (A7 handoff)', () => {
   })
   it('for older queue entries, picks the stored snapshot of the SAME shipment whose window covers the capture', () => {
     expect(snapshotFor({ shipment_id: 'shp_2', scanned_at: at(1500), local_decision: 'PROVISIONAL_ACCEPT' }, snaps)).toBe('snap_2')
-    expect(snapshotFor({ shipment_id: 'shp_2', scanned_at: at(2500), local_decision: 'PROVISIONAL_ACCEPT' }, snaps)).toBeUndefined()
-    expect(snapshotFor({ shipment_id: 'shp_1', scanned_at: at(1500), local_decision: 'ONLINE' }, snaps)).toBeUndefined()
+    expect(snapshotFor({ shipment_id: 'shp_2', scanned_at: at(2500), local_decision: 'PROVISIONAL_ACCEPT' }, snaps)).toBeNull()
+    expect(snapshotFor({ shipment_id: 'shp_1', scanned_at: at(1500), local_decision: 'ONLINE' }, snaps)).toBeNull()
+    // An explicit null was a declaration ("no snapshot"): it is sent as captured, never replaced by cached authority.
+    expect(snapshotFor({ snapshot_id: null, shipment_id: 'shp_2', scanned_at: at(1500), local_decision: 'PROVISIONAL_ACCEPT' }, snaps)).toBeNull()
   })
   it('keeps a conflict visible even when it comes back as a replay after a lost response', () => {
     expect(reconciledStatus({ local_decision: 'PROVISIONAL_ACCEPT', status: 'PENDING' }, { client_event_id: 'e', outcome: 'DUPLICATE', original_outcome: 'CONFLICT' })).toBe('CONFLICT')

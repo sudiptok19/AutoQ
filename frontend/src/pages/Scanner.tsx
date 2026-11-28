@@ -173,7 +173,7 @@ export default function Scanner() {
         const res = await api.post<{ results: (SyncResult & { scan?: ScanDecision })[]; chain: { ok: boolean; broken_at?: number } & Partial<ChainPolicy> }>('/sync/scans', {
           device_id: dev?.device_id,
           events: batch.map(e => ({ client_event_id: e.client_event_id, seq: e.seq, prev_hash: e.prev_hash, hash: e.hash, token: e.token, shipment_id: e.shipment_id,
-            scanned_at: e.scanned_at, local_decision: e.local_decision, local_reasons: e.local_reasons, snapshot_id: snapshotFor(e, stored) ?? null,
+            scanned_at: e.scanned_at, local_decision: e.local_decision, local_reasons: e.local_reasons, snapshot_id: snapshotFor(e, stored),
             chain_version: e.chain_version ?? 1 })),
         })
         if (res.chain.writer_version) await adoptChain(res.chain as ChainPolicy)

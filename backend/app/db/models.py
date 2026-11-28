@@ -538,15 +538,19 @@ class RecoveryRecord(Base):
 
 class DeviceEvent(Base):
     __tablename__ = "device_events"
-    __table_args__ = (_enum("outcome", "ACCEPTED", "BLOCKED", "DUPLICATE", "CONFLICT"),)
+    # Event ids are unique per device. Which capture OWNS a scan is decided globally by scans.client_event_id; a second
+    # device reusing the id records its own CONFLICT here instead of aborting the transaction.
+    __table_args__ = (_enum("outcome", "ACCEPTED", "BLOCKED", "DUPLICATE", "CONFLICT"),
+                      UniqueConstraint("device_id", "client_event_id", name="uq_device_events_device_client_event"))
     device_id: Mapped[str] = mapped_column(ForeignKey("devices.id"), primary_key=True)
     seq: Mapped[int] = mapped_column(Integer, primary_key=True)
-    client_event_id: Mapped[str] = mapped_column(String(80), unique=True)
+    client_event_id: Mapped[str] = mapped_column(String(80))
     prev_hash: Mapped[str] = mapped_column(String(64))
     hash: Mapped[str] = mapped_column(String(64))
     snapshot_id: Mapped[str | None] = mapped_column(ForeignKey("offline_snapshots.id"))   # validated association only
     claimed_snapshot_id: Mapped[str | None] = mapped_column(String(40))                   # what the device sent, verbatim
     claim_recorded: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))   # false = pre-0006 row, claim unknown
+    claim_exact: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))       # false = pre-0010 row: a v1 null may be stored as the batch snapshot
     chain_version: Mapped[int] = mapped_column(SmallInteger, server_default=text("1"))       # hashed under this version
     scan_id: Mapped[str | None] = mapped_column(ForeignKey("scans.id"))
     local_decision: Mapped[str] = mapped_column(String(20))
@@ -589,7 +593,8 @@ class RecallHold(Base):
 class SegregationTask(Base):
     __tablename__ = "segregation_tasks"
     __table_args__ = (
-        _enum("type", "REMOVAL_REQUIRED", "SEGREGATION_REQUIRED", "IN_TRANSIT_RECALL", "NOTIFY_CUSTOMER", "DEVICE_RECONCILIATION"),
+        _enum("type", "REMOVAL_REQUIRED", "SEGREGATION_REQUIRED", "IN_TRANSIT_RECALL", "NOTIFY_CUSTOMER", "DEVICE_RECONCILIATION",
+              "MANIFEST_DISCREPANCY"),
         _enum("status", "OPEN", "COMPLETED"),
     )
     id: Mapped[str] = mapped_column(String(40), primary_key=True)

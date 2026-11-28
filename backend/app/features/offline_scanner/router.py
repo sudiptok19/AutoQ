@@ -112,11 +112,12 @@ def recover(snapshot_id: str, body: RecoverIn, db: Session = Depends(get_db), p:
 
 
 @router.post("/offline/snapshots/{snapshot_id}/recovery-record")
-async def recovery_record(snapshot_id: str, file: UploadFile = File(), disposition: str = Form(), counted_packages: str = Form("[]"),
-                          locations: str = Form('["TRUCK", "STAGING_LANE"]'), note: str = Form("", max_length=2000), db: Session = Depends(get_db),
+async def recovery_record(snapshot_id: str, file: UploadFile = File(), disposition: str = Form(), counted_packages: str = Form(),
+                          locations: str = Form(), note: str = Form("", max_length=2000), db: Session = Depends(get_db),
                           p: Principal = Depends(require_roles("quality_engineer", "quality_manager"))) -> dict:
     """Settle a requested recovery with the physical recount made for it: the file is bound to this recovery's task,
-    snapshot and shipment, with who attested it and what they counted, and consumed in the same transaction."""
+    snapshot and shipment, with who attested it and what they counted, and consumed in the same transaction.
+    What was counted is always stated by the person: `counted_packages` and `locations` have no defaults."""
     def strings(raw: str, field: str) -> list[str]:
         try:
             v = json.loads(raw)

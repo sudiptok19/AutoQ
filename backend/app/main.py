@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core import errors
 from app.core.config import disposable_database_problem, settings
+from app.core.strict_json import StrictJsonMiddleware
 from app.features.auth_evidence.router import router as auth_evidence
 from app.adapters.ports_impl import PgPorts
 from app.features.alerts import relay
@@ -47,6 +48,7 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(title="AutoQ-Trace API", version=settings().app_version, openapi_url="/openapi.json", docs_url="/docs", lifespan=lifespan)
     errors.install(app)
+    app.add_middleware(StrictJsonMiddleware)   # duplicate members / NaN refused before any route decodes the body
     app.add_middleware(CORSMiddleware, allow_origins=settings().cors_list, allow_credentials=False, allow_methods=["*"], allow_headers=["*"], expose_headers=["x-request-id"])
     register_ports(PgPorts())
     for r in (platform, auth_evidence, catalog_sampling, inspection_passports, containment, packaging, dispatch, offline_scanner, recall, component_vision, seal_vision, passport_crypto, spc, report_workflow, scar_pdf, alerts, console_demo):
