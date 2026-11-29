@@ -118,12 +118,13 @@ def _legacy_missing_cargo(bind) -> None:
                 continue
             key = f"recount-missing:{snapshot_id}:{package_id}"
             if has_tasks:
-                # 0010 recorded a task but did not pin it to a scan. Keep its existing history and disposition.
-                bind.execute(sa.text("""
-                    UPDATE segregation_tasks SET scan_id = :scan
-                    WHERE dedupe_key = :key AND type = 'MANIFEST_DISCREPANCY' AND status = 'OPEN' AND scan_id IS NULL
-                      AND shipment_id = :ship AND package_id = :pkg
-                """), {"scan": scan_id, "key": key, "ship": shipment_id, "pkg": package_id})
+                # Preserve the 0010 task as a release blocker. Only an earlier, proven scan may be bound to it.
+                if order_verified and scan_seq < recount_seq:
+                    bind.execute(sa.text("""
+                        UPDATE segregation_tasks SET scan_id = :scan
+                        WHERE dedupe_key = :key AND type = 'MANIFEST_DISCREPANCY' AND status = 'OPEN' AND scan_id IS NULL
+                          AND shipment_id = :ship AND package_id = :pkg
+                    """), {"scan": scan_id, "key": key, "ship": shipment_id, "pkg": package_id})
                 continue
             where = {"package": label, "shipment": code, "vehicle_no": vehicle, "shipment_status": status, "recovery_record": sha,
                      "origin": "migration 0011: recount recorded under 0009 did not find this crate",
