@@ -8,6 +8,8 @@ import { useGet } from '../api/hooks'
 import type { DashboardSummary } from '../api/types'
 import { Honesty, cx } from '../components/ui'
 import { LiveBadge, LiveEventsProvider, useLive } from '../live/LiveEvents'
+import { useUiMode } from '../lib/uiMode'
+import { ShellV2 } from './ShellV2'
 
 const NAV: { group: string; items: { to: string; label: string; icon: ReactNode; badge?: (s?: DashboardSummary) => number | undefined }[] }[] = [
   { group: 'Plant', items: [{ to: '/', label: 'Overview', icon: <Gauge size={16} /> }] },
@@ -97,8 +99,10 @@ function SirenToggle() {
   return <button onClick={toggleMute} className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-ink" aria-label={muted ? 'Unmute alert siren' : 'Mute alert siren'} title={muted ? 'Siren muted' : 'Siren on for critical alerts'}>{muted ? <BellOff size={15} /> : <Bell size={15} />}</button>
 }
 
+/** The redesigned frame by default; `?ui=classic` keeps the previous one until the redesign is signed off. */
 export function AppShell() {
-  return <LiveEventsProvider><Shell /></LiveEventsProvider>
+  const mode = useUiMode()
+  return <LiveEventsProvider>{mode === 'classic' ? <Shell /> : <ShellV2 userMenu={<UserMenu />} siren={<SirenToggle />} />}</LiveEventsProvider>
 }
 
 function Shell() {

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Camera, CheckCircle2, ClipboardPaste, Lock, QrCode, Repeat, ShieldX, Truck, XOctagon, Flag, MapPin } from 'lucide-react'
 import { useAct, useGet } from '../api/hooks'
@@ -198,7 +199,10 @@ export default function Dispatch() {
   const { can } = useAuth()
   const { data: ships } = useGet<{ items: ShipView[] }>('/shipments', { refetchInterval: 6000 })
   const { data: orders } = useGet<{ items: Order[] }>('/orders')
-  const [picked, setShipId] = useState<string | null>(null)
+  // Find opens a specific shipment with ?shipment=<id> (also while this page is open); otherwise the first open one.
+  const [sp] = useSearchParams(); const wanted = sp.get('shipment')
+  const [picked, setShipId] = useState<string | null>(wanted)
+  useEffect(() => { if (wanted) setShipId(wanted) }, [wanted])
   const shipId = picked ?? ships?.items.find(s => s.status === 'OPEN')?.id ?? ships?.items[0]?.id ?? ''
   const listed = ships?.items.find(s => s.id === shipId)
   // The list omits scan history (v0.2); the detail carries it. Fall back to the list row while loading.

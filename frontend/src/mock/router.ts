@@ -300,7 +300,7 @@ const remainingQty = (s: Shipment) => {
 const loadedUnits = (s: Shipment) => s.loaded_package_ids.reduce((n, id) => n + S.packages.find(p => p.id === id)!.unit_ids.length, 0)
 const shipView = (s: Shipment) => ({ ...s, expected_units: remainingQty(s), loaded_units: loadedUnits(s), scans: S.scans.filter(x => (x as any).shipment_id === s.id).slice().reverse() })
 r('GET', '/shipments', () => ({ items: S.shipments.map(shipView), next_cursor: null }))
-r('GET', '/shipments/:id', ({ params }) => shipView(S.shipments.find(s => s.id === params[0]) ?? nf('Shipment')))
+r('GET', '/shipments/:id', ({ params }) => shipView(S.shipments.find(s => s.id === params[0] || s.code === params[0]) ?? nf('Shipment')))   // id or code, as the backend
 
 export async function runGate(s: Shipment, token: string, actor: string, client_event_id: string, opts: { commit: boolean }): Promise<ScanDecision> {
   const checks: GateCheck[] = [], reasons: Reason[] = []
