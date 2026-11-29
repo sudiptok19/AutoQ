@@ -36,7 +36,53 @@ def sniff(data: bytes) -> str | None:
     return None
 
 
-def put_evidence(db: Session, data: bytes, media_type: str, evidence_source: str, actor_id: str | None) -> str:
+class EvidenceExists(ApiError):
+    """`put_evidence(..., exclusive=True)` found the digest already indexed, or lost its insert to a concurrent writer."""
+    def __init__(self, sha: str):
+        super().__init__(409, "EVIDENCE_EXISTS", "This exact file is already stored", {"sha256": sha})
+        self.sha256 = sha
+
+
+def _matches(p: Path, sha: str) -> bool:
+    try:
+        return hashlib.sha256(p.read_bytes()).hexdigest() == sha
+    except FileNotFoundError:
+        return False
+
+
+def _install(p: Path, sha: str, data: bytes) -> None:
+    """Put the blob at its content address, idempotently and portably. Concurrent writers of the same digest race to
+    install identical bytes; whoever loses finds a correct file in place and is done. Never replaces a correct file, so
+    it never needs to overwrite a read-only one (Windows refuses that; POSIX allows it)."""
+    if _matches(p, sha):
+        return
+    p.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=p.parent)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data); f.flush(); os.fsync(f.fileno())
+        try:
+            os.replace(tmp, p)   # atomic on every platform when the target is absent or writable
+        except OSError:
+            if not _matches(p, sha):   # a concurrent writer installed it (read-only target): fine only if it is correct
+                if p.exists():
+                    os.chmod(p, 0o644)  # a corrupt or truncated file is replaced, never trusted
+                os.replace(tmp, p)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+    try:
+        os.chmod(p, 0o444)
+    except OSError:
+        pass   # a concurrent writer is setting the same mode
+    if not _matches(p, sha):
+        raise ApiError(500, "EVIDENCE_CORRUPT", "Stored bytes do not match their digest", {"component": "storage", "sha256": sha})
+
+
+def put_evidence(db: Session, data: bytes, media_type: str, evidence_source: str, actor_id: str | None, *, exclusive: bool = False) -> str:
+    """Store and index bytes; returns the digest. Idempotent by default (an identical upload is the same evidence).
+    `exclusive=True` is for callers that must OWN a new evidence row (a record consumed by what it settles): the index
+    insert decides, so if any other writer already holds or wins the digest (even concurrently, uncommitted), this raises
+    EvidenceExists instead of silently sharing it."""
     if not data:
         raise ApiError(422, "EVIDENCE_EMPTY", "Uploaded file is empty")
     if len(data) > MAX_BYTES:
@@ -48,18 +94,13 @@ def put_evidence(db: Session, data: bytes, media_type: str, evidence_source: str
         raise ApiError(415, "INVALID_MEDIA", f"Declared {media_type!r}, content looks like {actual or 'unknown'}", {"allowed": sorted(ALLOWED)})
     sha = hashlib.sha256(data).hexdigest()
     p = _path(sha)
-    if not p.exists():
-        p.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=p.parent)
-        try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(data); f.flush(); os.fsync(f.fileno())
-            os.replace(tmp, p)  # atomic; identical content means a concurrent writer is harmless
-        except BaseException:
-            Path(tmp).unlink(missing_ok=True)
-            raise
-        os.chmod(p, 0o444)
-    db.execute(insert(m.Evidence).values(sha256=sha, media_type=media_type, byte_size=len(data), storage_path=str(p.relative_to(settings().autoq_evidence_dir)), evidence_source=evidence_source, created_by=actor_id).on_conflict_do_nothing(index_elements=["sha256"]))
+    _install(p, sha, data)
+    # ON CONFLICT waits for a concurrent uncommitted insert of the same digest, then reports nothing inserted.
+    got = db.execute(insert(m.Evidence).values(sha256=sha, media_type=media_type, byte_size=len(data), storage_path=str(p.relative_to(settings().autoq_evidence_dir)),
+                                               evidence_source=evidence_source, created_by=actor_id)
+                     .on_conflict_do_nothing(index_elements=["sha256"]).returning(m.Evidence.sha256)).scalar_one_or_none()
+    if exclusive and got is None:
+        raise EvidenceExists(sha)
     return sha
 
 

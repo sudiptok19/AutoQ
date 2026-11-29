@@ -74,6 +74,8 @@ export interface MovementEvent { type: 'DEPARTED' | 'CHECKPOINT' | 'DELIVERED'; 
 export interface Shipment {
   id: string; code: string; order_id: string; vehicle_no: string; dock: string; status: ShipmentStatus
   loaded_package_ids: string[]; movements: MovementEvent[]; created_at: string
+  /** Live backend: the current manifest (active loads) by label. */
+  loaded_packages?: { id: string; label: string; units: number }[]
   /** Live backend only: unsettled offline authorizations (block close and departure until settled or recovered). */
   offline_authorizations_open?: OfflineAuthorization[]
   /** Live backend only: unload/segregate tasks still open against this shipment. */
