@@ -10,7 +10,7 @@ Conventions
 from datetime import datetime
 
 from sqlalchemy import (
-    BigInteger, Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, SmallInteger, String, Text,
+    BigInteger, Boolean, CheckConstraint, DateTime, Float, ForeignKey, ForeignKeyConstraint, Index, Integer, SmallInteger, String, Text,
     UniqueConstraint, func, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -558,6 +558,17 @@ class DeviceEvent(Base):
     scanned_at: Mapped[datetime] = mapped_column(Ts)
     synced_at: Mapped[datetime] = mapped_column(Ts, server_default=now)
     operator_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+
+
+class DeviceEventTask(Base):
+    """The physical task a device event's CONFLICT raised, written in that event's own transaction and keyed by its
+    identity. Replays read this link only; a task belongs to at most one event."""
+    __tablename__ = "device_event_tasks"
+    __table_args__ = (ForeignKeyConstraint(["device_id", "seq"], ["device_events.device_id", "device_events.seq"]),)
+    device_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True)
+    task_id: Mapped[str] = mapped_column(ForeignKey("segregation_tasks.id"), unique=True)
+    created_at: Mapped[datetime] = mapped_column(Ts, server_default=now)
 
 
 # ── recall, segregation, alerts ─────────────────────────────────────────────

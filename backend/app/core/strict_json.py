@@ -5,12 +5,16 @@ difference between what a device hashed and what the server validates. Refused w
 - an object with the same member twice, at any depth (`{"seq":1,"seq":1}`);
 - the non-standard constants NaN, Infinity and -Infinity;
 - a body that is not valid UTF-8 JSON.
-Only bodies declared as JSON are inspected; multipart and form uploads pass through untouched."""
+Which bodies are inspected follows the framework's own classification (fastapi/routing.py, request body parsing):
+a body is decoded as JSON when the request has NO Content-Type, or when it is application/json or application/*+json.
+Every such non-empty body is checked, on every method. More than one Content-Type header is ambiguous and refused
+(400) before anything is decoded. Multipart, forms and other declared media types pass through untouched.
+The body is read once and forwarded to the route unchanged."""
 import json
+from email.message import Message as MimeHeader
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
 class _Duplicate(ValueError):
@@ -45,12 +49,28 @@ def problem(body: bytes) -> tuple[str, dict] | None:
     return None
 
 
-def _is_json(scope: Scope) -> bool:
-    for k, v in scope.get("headers", []):
-        if k == b"content-type":
-            media = v.split(b";", 1)[0].strip().lower()
-            return media == b"application/json" or media.endswith(b"+json")
-    return False
+def classify(content_types: list[bytes]) -> str:
+    """'json' | 'other' | 'ambiguous' — the same decision FastAPI makes when it decodes a request body."""
+    if len(content_types) > 1:
+        return "ambiguous"
+    if not content_types:
+        return "json"                       # FastAPI decodes a body without Content-Type as JSON
+    msg = MimeHeader()
+    msg["content-type"] = content_types[0].decode("latin-1")
+    if msg.get_content_maintype() == "application":
+        sub = msg.get_content_subtype()
+        if sub == "json" or sub.endswith("+json"):
+            return "json"
+    return "other"
+
+
+def _refuse(scope: Scope, status: int, message: str, details: dict) -> tuple[dict, dict]:
+    rid = dict(scope.get("headers", [])).get(b"x-request-id")
+    payload = json.dumps({"error": {"code": "VALIDATION", "message": message,
+                                    "details": {**details, **({"request_id": rid.decode("latin-1")} if rid else {})}}}).encode()
+    return ({"type": "http.response.start", "status": status,
+             "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode())]},
+            {"type": "http.response.body", "body": payload})
 
 
 class StrictJsonMiddleware:
@@ -58,7 +78,10 @@ class StrictJsonMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope.get("method") not in _METHODS or not _is_json(scope):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        kind = classify([v for k, v in scope.get("headers", []) if k == b"content-type"])
+        if kind == "other":
             return await self.app(scope, receive, send)
         chunks, more = [], True
         while more:
@@ -68,14 +91,14 @@ class StrictJsonMiddleware:
             chunks.append(msg.get("body", b""))
             more = msg.get("more_body", False)
         body = b"".join(chunks)
-        if (bad := problem(body)) is not None:
-            message, details = bad
-            rid = dict(scope.get("headers", [])).get(b"x-request-id")
-            payload = json.dumps({"error": {"code": "VALIDATION", "message": message,
-                                            "details": {**details, **({"request_id": rid.decode("latin-1")} if rid else {})}}}).encode()
-            await send({"type": "http.response.start", "status": 422,
-                        "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode())]})
-            await send({"type": "http.response.body", "body": payload})
+        refusal = None
+        if kind == "ambiguous" and body:
+            refusal = _refuse(scope, 400, "More than one Content-Type header", {"reason": "AMBIGUOUS_CONTENT_TYPE"})
+        elif kind == "json" and (bad := problem(body)) is not None:
+            refusal = _refuse(scope, 422, *bad)
+        if refusal:
+            for m in refusal:
+                await send(m)
             return
         sent = False
 

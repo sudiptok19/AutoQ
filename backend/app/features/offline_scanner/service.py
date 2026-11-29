@@ -368,20 +368,17 @@ def _verify_batch(head: str, last_seq: int, events: list[dict]) -> tuple[list[di
     return old, new, None
 
 
-def _conflict_key(device_id: str, client_event_id: str) -> str:
-    return f"offline:{device_id}:{client_event_id}"
+def _conflict_key(device_id: str, seq: int) -> str:
+    """Dedupe key of the physical task a device event's CONFLICT raises: the event's own identity, which no other
+    event (on any device) can share. Event ids are client-chosen and never used to name a task."""
+    return f"device-event:{device_id}:{seq}"
 
 
 def _conflict_task(db: Session, prior: m.DeviceEvent) -> m.SegregationTask | None:
-    """The task this device's CONFLICT raised. A provenance conflict is keyed by device; a refused load is keyed by the
-    scan it created, which only the event id's owner can have (scans.client_event_id is globally unique)."""
-    own = db.scalars(select(m.SegregationTask).where(m.SegregationTask.dedupe_key == _conflict_key(prior.device_id, prior.client_event_id))).first()
-    if own:
-        return own
-    # Event-id key (a refused load, and provenance conflicts recorded before keys were per device): it is this event's
-    # only if it names the same scan as this event (both none for a provenance conflict).
-    task = db.scalars(select(m.SegregationTask).where(m.SegregationTask.dedupe_key == f"offline:{prior.client_event_id}")).first()
-    return task if task and task.scan_id == prior.scan_id else None
+    """The task this event's CONFLICT raised, from the link written in the event's own transaction (backfilled by
+    migration 0011 for older events only where ownership was provable). No link, no guess."""
+    link = db.get(m.DeviceEventTask, (prior.device_id, prior.seq))
+    return db.get(m.SegregationTask, link.task_id) if link else None
 
 
 def _replay_result(db: Session, prior: m.DeviceEvent, e: dict) -> dict:
@@ -393,7 +390,8 @@ def _replay_result(db: Session, prior: m.DeviceEvent, e: dict) -> dict:
            "recorded_disposition": prior.outcome, "scan": dispatch.scan_view(db, sc, replay=True) if sc else None, "note": "Already synced"}
     if prior.outcome == "CONFLICT":   # the first response may never have reached the phone: repeat the physical instruction
         task = _conflict_task(db, prior)
-        res |= {"note": task.reason if task else "Conflict recorded at first sync; a quality engineer must review this event",
+        res |= {"note": task.reason if task else "Conflict recorded at first sync; its physical task could not be identified — "
+                                                  "a quality engineer must reconcile this event explicitly",
                 "segregation_task_id": task.id if task else None, "segregation_task_status": task.status if task else None}
     return res
 
@@ -527,9 +525,9 @@ def _provenance_conflict(db: Session, p: Principal, device_id: str, e: dict, pri
                  data={"client_event_id": e["client_event_id"], "recorded_scan": prior.id, "seq": e["seq"], "local_decision": e["local_decision"]})
     raise_alert(db, type="OFFLINE_CONFLICT", severity="HIGH", entity_type="DEVICE", entity_id=device_id, reason_codes=["EVENT_PROVENANCE_MISMATCH"],
                 details={"client_event_id": e["client_event_id"], "device_id": device_id, "recorded_scan": prior.id},
-                dedupe_key=f"provenance:{device_id}:{e['client_event_id']}", audible=physical)
-    # Keyed by device: another device may reuse the same id, and each capture owes its own physical check.
-    task = segregation.create(db, type=kind or "SEGREGATION_REQUIRED", dedupe_key=_conflict_key(device_id, e["client_event_id"]), shipment_id=ship.id if ship else None,
+                dedupe_key=f"provenance:{device_id}:{e['seq']}", audible=physical)
+    # Keyed by this event's identity: another device may reuse the same id, and each capture owes its own physical check.
+    task = segregation.create(db, type=kind or "SEGREGATION_REQUIRED", dedupe_key=_conflict_key(device_id, e["seq"]), shipment_id=ship.id if ship else None,
                               reason=note, consignee_action=action) if physical else None
     return note, task
 
@@ -619,11 +617,11 @@ def _apply(p: Principal, device_id: str, e: dict) -> dict:
                 label = view.get("package_label") or "unidentified package"
                 kind, instruction, action = _physical_instruction(db, db.get(m.Shipment, view["shipment_id"]), label)
                 note = f"Server refused the provisional load ({', '.join(codes)}): {instruction}"
-                task = segregation.create(db, type=kind, dedupe_key=f"offline:{e['client_event_id']}", scan_id=view["scan_id"],
+                task = segregation.create(db, type=kind, dedupe_key=_conflict_key(device_id, e["seq"]), scan_id=view["scan_id"],
                                           package_id=view.get("package_id"), shipment_id=view["shipment_id"], reason=note, consignee_action=action)
                 raise_alert(db, type="OFFLINE_CONFLICT", severity="HIGH", entity_type="SHIPMENT", entity_id=view["shipment_id"], reason_codes=codes,
                             details={"client_event_id": e["client_event_id"], "device_id": device_id, "package": label, "task_id": task},
-                            dedupe_key=f"offline-conflict:{e['client_event_id']}", audible=True)
+                            dedupe_key=f"offline-conflict:{device_id}:{e['seq']}", audible=True)
         if outcome is None:   # lost the event id to a concurrent request
             winner = db.scalars(select(m.Scan).where(m.Scan.client_event_id == e["client_event_id"])).one()
             view, outcome, original, note, task = adopt_or_conflict(winner)
@@ -634,6 +632,14 @@ def _apply(p: Principal, device_id: str, e: dict) -> dict:
         db.add(m.DeviceEvent(device_id=device_id, seq=e["seq"], client_event_id=e["client_event_id"], prev_hash=e["prev_hash"], hash=e["hash"],
                              snapshot_id=snap.id if valid_assoc else None, claimed_snapshot_id=claim, claim_recorded=True, claim_exact=True, chain_version=version, scan_id=view["scan_id"] if view else None,
                              local_decision=ld, outcome=outcome, scanned_at=scanned_at, operator_id=p.id))
+        # A staged crate on a known shipment always owes a physical check. If its task was not created here, the key
+        # (this event's identity) is already taken: never adopt that task; refuse, and the checkpoint does not advance.
+        if task is None and outcome == "CONFLICT" and ld == "PROVISIONAL_ACCEPT" and (view is not None or ship is not None):
+            raise ApiError(409, "TASK_IDENTITY_CONFLICT", "The physical task for this event could not be created under its own identity",
+                           {"device_id": device_id, "seq": e["seq"], "client_event_id": e["client_event_id"]})
+        if task is not None:
+            db.flush()
+            db.add(m.DeviceEventTask(device_id=device_id, seq=e["seq"], task_id=task))
         dev.last_seq, dev.head_hash = e["seq"], e["hash"]
         dev.chain_version_high = max(dev.chain_version_high, version)
         db.commit()
