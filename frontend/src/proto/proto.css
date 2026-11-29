@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+/* AutoQ-Trace redesign prototype. Isolated from the production theme (src/index.css).
+   ISA-101 practice: a neutral ground; saturated colour only where it carries meaning.
+   red = stop/blocked/reject · amber = hold/awaiting a person · green = authorised/pass (at the decision only)
+   slate = provisional/unconfirmed (offline), always with a dashed edge so it never reads as authorised. */
+@theme {
+  --font-sans: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+
+  --color-ground: #f2f2ef;
+  --color-panel: #ffffff;
+  --color-sunk: #e9e9e4;
+  --color-line: #dbdbd4;
+  --color-line-strong: #c2c2b9;
+  --color-ink: #16191d;
+  --color-ink-2: #3c434b;
+  --color-muted: #5f666e;
+
+  --color-rail: #1b2128;
+  --color-rail-2: #252d36;
+  --color-rail-ink: #c3c9d0;
+
+  --color-accent: #1f5fd1;
+  --color-accent-soft: #e5edfb;
+
+  --color-pass: #0d7340;
+  --color-pass-soft: #e2f2e8;
+  --color-pass-strong: #12804a;
+  --color-hold: #7f5200;
+  --color-hold-soft: #fcefd0;
+  --color-hold-strong: #e0a21b;
+  --color-block: #ae2219;
+  --color-block-soft: #fbe3df;
+  --color-block-strong: #c22a20;
+  --color-prov: #344f73;
+  --color-prov-soft: #e5ebf3;
+  --color-prov-strong: #46638c;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+html { background: var(--color-ground); color: var(--color-ink); }
+body { font-family: var(--font-sans); font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+::selection { background: #c9d9f7; color: var(--color-ink); }
+:focus-visible { outline: 2.5px solid var(--color-accent); outline-offset: 2px; border-radius: 6px; }
+input::placeholder { color: #7a8088; }
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* Pressable: instant feedback, never a delay (Emil: buttons scale on :active). */
+.press { transition: transform 140ms var(--ease-out), background-color 120ms ease, color 120ms ease, border-color 120ms ease; }
+.press:active:not(:disabled) { transform: scale(0.97); }
+
+/* Drawer: enters 220 ms, leaves faster. */
+.drawer { transition: transform 220ms var(--ease-drawer), opacity 160ms ease; }
+.drawer[data-open="false"] { transform: translateX(24px); opacity: 0; pointer-events: none; transition-duration: 160ms, 120ms; }
+
+/* Hold-to-confirm: slow, deliberate fill while held; snaps back on release. */
+.hold-fill { clip-path: inset(0 100% 0 0); transition: clip-path 200ms var(--ease-out); }
+.hold-btn[data-holding="true"] .hold-fill { clip-path: inset(0 0 0 0); transition: clip-path 1600ms linear; }
+
+/* Skeletons pulse in opacity only. */
+@keyframes pulse-soft { 50% { opacity: 0.55; } }
+.skeleton { background: var(--color-sunk); border-radius: 6px; animation: pulse-soft 1.4s ease-in-out infinite; }
+
+/* Provisional = dashed edge, never a solid "approved" look. */
+.edge-prov { background-image: repeating-linear-gradient(90deg, var(--color-prov-strong) 0 10px, transparent 10px 16px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .press:active:not(:disabled) { transform: none; }
+  .drawer, .drawer[data-open="false"] { transform: none; transition: opacity 120ms ease; }
+  .skeleton { animation: none; }
+}

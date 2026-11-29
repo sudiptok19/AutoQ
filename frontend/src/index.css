@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./design/v2.css";
 
 /* ── Design tokens ────────────────────────────────────────────────
    "Control room" direction: graphite surfaces, one trace-teal accent,
@@ -59,6 +60,22 @@
   --color-reject: var(--reject);
   --color-prov: var(--prov);
   --color-info: var(--info);
+  /* v2 (design/v2.css): defined everywhere, with classic fallbacks outside [data-ui="v2"]. */
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-sunk: var(--sunk);
+  --color-block: var(--block);
+  --color-pass-soft: var(--pass-soft);
+  --color-pass-strong: var(--pass-strong);
+  --color-hold-soft: var(--hold-soft);
+  --color-hold-strong: var(--hold-strong);
+  --color-block-soft: var(--block-soft);
+  --color-block-strong: var(--block-strong);
+  --color-prov-soft: var(--prov-soft);
+  --color-prov-strong: var(--prov-strong);
+  --color-rail: var(--rail);
+  --color-rail-2: var(--rail-2);
+  --color-rail-ink: var(--rail-ink);
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }

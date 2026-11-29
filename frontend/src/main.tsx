@@ -21,6 +21,8 @@ const Recalls = lazy(() => import('./pages/Recalls'))
 const Reports = lazy(() => import('./pages/Reports'))
 const UnitPage = lazy(() => import('./pages/UnitPage'))
 const Scanner = lazy(() => import('./pages/Scanner'))
+// Development-only gallery of the v2 design system; never registered in a production build.
+const DesignSystem = import.meta.env.DEV ? lazy(() => import('./pages/DesignSystem')) : null
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 3000, retry: (n, e: any) => n < 1 && !(e?.status >= 400 && e?.status < 500), refetchOnWindowFocus: false } } })
 
@@ -32,6 +34,7 @@ function Gate() {
     <Suspense fallback={<Spinner />}>
       <Routes>
         <Route path="/scanner" element={<Scanner />} />
+        {DesignSystem && <Route path="/design-system" element={<DesignSystem />} />}
         <Route element={<AppShell />}>
           <Route index element={<Overview />} />
           <Route path="lots" element={<Lots />} />

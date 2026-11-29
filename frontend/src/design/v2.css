@@ -1,0 +1,98 @@
+/* ── AutoQ-Trace design system v2 (UX redesign, docs/design/ux-redesign-phase1.md) ─────────────────────────────
+   Scoped to [data-ui="v2"], so classic pages are untouched until their batch switches them. It redefines the same
+   token names the classic theme uses (ink, line, accent, pass, hold, prov…) and adds the ones it lacks.
+   ISA-101 practice: a neutral ground; saturated colour only where it carries meaning.
+     block (red)  stop · must not move          hold (amber)  waiting on a person
+     pass (green) authorised, at the decision   prov (slate)  provisional / unconfirmed, always with a dashed edge
+   Light by default, chosen for a brightly lit factory floor, whatever the device's preference. Dark only when the
+   user switches it explicitly (data-theme="dark"), e.g. in the control room. */
+
+@import "@fontsource/atkinson-hyperlegible-next/latin-400.css";
+@import "@fontsource/atkinson-hyperlegible-next/latin-500.css";
+@import "@fontsource/atkinson-hyperlegible-next/latin-600.css";
+@import "@fontsource/atkinson-hyperlegible-next/latin-700.css";
+@import "@fontsource/atkinson-hyperlegible-mono/latin-400.css";
+@import "@fontsource/atkinson-hyperlegible-mono/latin-600.css";
+
+/* Outside v2 the new names resolve to their nearest classic token, so a stray class never renders transparent. */
+:root {
+  --ground: var(--bg); --panel: var(--surface); --sunk: var(--surface-2); --block: var(--reject);
+  --pass-soft: color-mix(in srgb, var(--pass) 14%, transparent); --pass-strong: var(--pass);
+  --hold-soft: color-mix(in srgb, var(--hold) 16%, transparent); --hold-strong: var(--hold);
+  --block-soft: color-mix(in srgb, var(--reject) 14%, transparent); --block-strong: var(--reject);
+  --prov-soft: color-mix(in srgb, var(--prov) 14%, transparent); --prov-strong: var(--prov);
+  --rail: var(--surface); --rail-2: var(--surface-2); --rail-ink: var(--ink-2);
+  --font-ui: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-id: "IBM Plex Mono", ui-monospace, monospace;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+[data-ui="v2"] {
+  --bg: #f2f2ef; --ground: #f2f2ef; --surface: #ffffff; --panel: #ffffff; --surface-2: #e9e9e4; --sunk: #e9e9e4; --surface-3: #e1e1db;
+  --line: #dbdbd4; --line-strong: #c2c2b9;
+  --ink: #16191d; --ink-2: #3c434b; --muted: #5f666e;
+  --accent: #1f5fd1; --accent-ink: #ffffff; --accent-soft: #e5edfb; --info: #1f5fd1;
+  --pass: #0d7340; --pass-soft: #e2f2e8; --pass-strong: #12804a;
+  --hold: #7f5200; --hold-soft: #fcefd0; --hold-strong: #e0a21b;
+  --reject: #ae2219; --block: #ae2219; --block-soft: #fbe3df; --block-strong: #c22a20;
+  --prov: #344f73; --prov-soft: #e5ebf3; --prov-strong: #46638c;
+  --rail: #1b2128; --rail-2: #252d36; --rail-ink: #c3c9d0;
+  --grid: transparent;
+  --font-ui: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
+  --font-id: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+  color-scheme: light;
+  background-color: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.45;
+}
+:root[data-theme="dark"] [data-ui="v2"], [data-ui="v2"][data-theme="dark"] {
+  --bg: #111417; --ground: #111417; --surface: #191d22; --panel: #191d22; --surface-2: #22272d; --sunk: #22272d; --surface-3: #2a3037;
+  --line: #2c3239; --line-strong: #3d454e;
+  --ink: #eceef0; --ink-2: #c2c8ce; --muted: #98a0a8;
+  --accent: #7aa7f5; --accent-ink: #0b1a33; --accent-soft: #1d2b45; --info: #7aa7f5;
+  --pass: #6fd49a; --pass-soft: #163324; --pass-strong: #1f8a52;
+  --hold: #f2c25c; --hold-soft: #3a2c0c; --hold-strong: #e0a21b;
+  --reject: #ff8a80; --block: #ff8a80; --block-soft: #3d1714; --block-strong: #c9362b;
+  --prov: #a9c0e2; --prov-soft: #1d2a3b; --prov-strong: #6f8fbf;
+  --rail: #0b0e11; --rail-2: #1a2027; --rail-ink: #b5bcc4;
+  color-scheme: dark;
+}
+
+/* Identifiers use the Mono cut: it keeps 0/O, 1/l/I, 5/S and 8/B apart in serials like BRK-2611A-0041.
+   The classic theme inlines its font utilities, so v2 sets them explicitly here. */
+[data-ui="v2"] .font-mono, [data-ui="v2"] .num, [data-ui="v2"] code, [data-ui="v2"] kbd { font-family: var(--font-id); }
+[data-ui="v2"] .font-sans { font-family: var(--font-ui); }
+[data-ui="v2"] .eyebrow { display: none; }  /* eyebrow labels are retired in v2 (Impeccable craft floor) */
+[data-ui="v2"] .grid-bg { background-image: none; }
+[data-ui="v2"] .tnum { font-variant-numeric: tabular-nums; }
+[data-ui="v2"] ::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--ink); }
+[data-ui="v2"] :focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+[data-ui="v2"] input::placeholder, [data-ui="v2"] textarea::placeholder { color: var(--muted); }
+
+/* Pressable: instant feedback, never a delay (Emil: buttons scale on :active). */
+.v2-press { transition: transform 140ms var(--ease-out), background-color 120ms ease, color 120ms ease, border-color 120ms ease; }
+.v2-press:active:not(:disabled) { transform: scale(0.97); }
+
+/* Drawer: enters 220 ms, leaves faster. */
+.v2-drawer { transition: transform 220ms var(--ease-drawer), opacity 160ms ease; }
+.v2-drawer[data-open="false"] { transform: translateX(24px); opacity: 0; pointer-events: none; visibility: hidden; transition: transform 160ms ease, opacity 120ms ease, visibility 0s 160ms; }
+
+/* Hold-to-confirm: slow, deliberate fill while held; snaps back on release. Duration matches HOLD_MS in lib/hold.ts. */
+.v2-hold-fill { clip-path: inset(0 100% 0 0); transition: clip-path 200ms var(--ease-out); }
+.v2-hold[data-holding="true"] .v2-hold-fill { clip-path: inset(0 0 0 0); transition: clip-path 1600ms linear; }
+
+@keyframes v2-pulse { 50% { opacity: 0.55; } }
+.v2-skeleton { background: var(--sunk); border-radius: 6px; animation: v2-pulse 1.4s ease-in-out infinite; }
+
+/* Provisional = dashed edge, never a solid "approved" look. */
+.v2-edge-prov { background-image: repeating-linear-gradient(90deg, var(--prov-strong) 0 10px, transparent 10px 16px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .v2-press:active:not(:disabled) { transform: none; }
+  .v2-drawer, .v2-drawer[data-open="false"] { transform: none; transition: opacity 120ms ease, visibility 0s; }
+  .v2-skeleton { animation: none; }
+  .v2-hold[data-holding="true"] .v2-hold-fill { transition: clip-path 1600ms linear; } /* progress, not decoration: kept */
+}
