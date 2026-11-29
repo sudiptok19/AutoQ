@@ -5,12 +5,15 @@
 import hashlib
 import json
 import os
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text, update
 
+from app.core import audit
 from app.db import models as m
+from app.features.dispatch import segregation
 from tests.test_chain_v2 import ev
 from tests.test_dispatch import scan, setup
 from tests.test_offline_release_blockers import blockers, close, loaded_online, manifest_labels, recover, record_pdf, settle
@@ -147,18 +150,18 @@ def _dup_sync_body(client, auth, db):
     return body.replace('"seq":1', '"seq":1,"seq":1', 1).encode(), e
 
 
-@pytest.mark.parametrize("content_type", [None, "application/json", "application/json; charset=utf-8", "application/vnd.autoq+json", "APPLICATION/JSON"],
-                         ids=["omitted", "json", "json-charset", "plus-json", "upper"])
+@pytest.mark.parametrize("content_type", [None, "", "application/json", "application/json; charset=utf-8", "application/vnd.autoq+json", "APPLICATION/JSON"],
+                         ids=["omitted", "empty", "json", "json-charset", "plus-json", "upper"])
 def test_every_body_decoded_as_json_is_strict(client, auth, db, content_type):
     raw, _ = _dup_sync_body(client, auth, db)
-    headers = auth("disp.kiran") | ({"Content-Type": content_type} if content_type else {})
+    headers = auth("disp.kiran") | ({"Content-Type": content_type} if content_type is not None else {})
     req = client.build_request("POST", f"{API}/sync/scans", headers=headers, content=raw)
-    if content_type is None:
-        assert "content-type" not in req.headers
+    assert req.headers.get_list("content-type") == ([] if content_type is None else [content_type])
     r = client.send(req)
     assert r.status_code == 422 and r.json()["error"]["details"]["reason"] == "DUPLICATE_MEMBER", (content_type, r.status_code)
     db.expire_all()
     assert db.get(m.Device, "dev-a1").last_seq == 0
+    assert db.get(m.DeviceEvent, ("dev-a1", 1)) is None
 
 
 def test_strict_body_without_content_type_is_forwarded_once(client, auth, db):
@@ -192,16 +195,38 @@ def test_declared_non_json_and_multipart_pass_through_unchanged(client, auth):
 
 def test_classify_matches_the_framework():
     from app.core.strict_json import classify
-    assert classify([]) == "json"
+    assert classify([]) == classify([b""]) == "json"
     assert classify([b"application/json"]) == classify([b"application/problem+json"]) == classify([b"Application/JSON; charset=utf-8"]) == "json"
     assert classify([b"multipart/form-data; boundary=x"]) == classify([b"text/plain"]) == classify([b"application/x-www-form-urlencoded"]) == "other"
     assert classify([b"application/json", b"text/plain"]) == "ambiguous"
 
 
 # ── 3. recount records written under 0009 ────────────────────────────────────────────────────────────────────────
-def _legacy_recount(client, auth, db, *, status=None, unload=False):
+def _accept_replacement(client, auth, db, ship_id, crate):
+    load = db.scalars(select(m.Load).where(m.Load.package_id == crate["id"], m.Load.removed_at.is_(None))).one()
+    task_id = segregation.create(db, type="REMOVAL_REQUIRED", dedupe_key="fixture:verified-unload",
+                                 reason="Synthetic fixture: unload the located crate before a fresh scan",
+                                 shipment_id=ship_id, package_id=crate["id"], scan_id=load.accepted_scan_id)
+    db.commit()
+    done = client.post(f"{API}/segregation-tasks/{task_id}/complete", json={"reason": "Synthetic verified unload"},
+                       headers=auth("qe.ananya"))
+    assert done.status_code == 200, done.text
+    fresh = scan(client, auth, ship_id, crate["token"], "fresh-post-recount")
+    assert fresh.status_code == 200 and fresh.json()["decision"] == "ACCEPTED", fresh.text
+    return fresh.json()["scan_id"]
+
+
+def _legacy_recount(client, auth, db, *, status=None, unload=False, revalidate_before_upgrade=False):
     """A recovery settled by a 0009-era record: counted one of two manifested crates, no 'missing' list, no blocker."""
-    *_, a, b, shp = loaded_online(client, auth, db)
+    *_, a, b, shp = setup(client, auth, db)
+    now = db.scalar(select(func.clock_timestamp()))
+    for kind, minutes in (("ENROLL", 4), ("RECHECK", 2)):
+        db.execute(update(m.SealCheck).where(m.SealCheck.package_id.in_([a["id"], b["id"]]), m.SealCheck.kind == kind)
+                   .values(created_at=now - timedelta(minutes=minutes)))
+    db.commit()
+    for index, crate in enumerate((a, b), start=1):
+        loaded = scan(client, auth, shp["id"], crate["token"], f"legacy-load-{index}")
+        assert loaded.status_code == 200 and loaded.json()["decision"] == "ACCEPTED", loaded.text
     sid = snap(client, auth, shp["id"]).json()["snapshot_id"]
     task = recover(client, auth, sid).json()["recovery_task_id"]
     found, missing = manifest_labels(db, shp["id"])
@@ -218,12 +243,17 @@ def _legacy_recount(client, auth, db, *, status=None, unload=False):
     db.execute(text("UPDATE offline_snapshots SET settled_at = now(), settlement = 'RECOVERED', settled_by = :u WHERE id = :sid"), {"u": qe, "sid": sid})
     db.execute(text("UPDATE segregation_tasks SET status = 'COMPLETED', completed_by = :u, completed_at = now(), completion_reason = 'legacy' WHERE id = :t"),
                {"u": qe, "t": task})
+    device = db.get(m.OfflineSnapshot, sid).device_id
+    audit.append(db, "qe.ananya", "OFFLINE_DEVICE_RECOVERED", "device", device, "Synthetic 0009 recount",
+                 data={"snapshot": sid, "shipment": shp["id"], "task": task, "evidence": [sha]})
     if status:
         db.execute(text("UPDATE shipments SET status = :st WHERE id = :i"), {"st": status, "i": shp["id"]})
     if unload:
         db.execute(text("UPDATE loads SET removed_at = now(), removed_reason = 'pulled' WHERE shipment_id = :i AND package_id = "
                         "(SELECT id FROM packages WHERE label = :l)"), {"i": shp["id"], "l": missing})
     db.commit()
+    if revalidate_before_upgrade:
+        _accept_replacement(client, auth, db, shp["id"], a if a["label"] == missing else b)
     before = dict(db.execute(text("SELECT counted_scope, manifest FROM recovery_records WHERE sha256 = :s"), {"s": sha}).mappings().one())
     migrate(db, "upgrade", "head")
     after = dict(db.execute(text("SELECT counted_scope, manifest FROM recovery_records WHERE sha256 = :s"), {"s": sha}).mappings().one())
@@ -249,6 +279,31 @@ def test_upgrade_blocks_a_crate_a_0009_recount_did_not_find(client, auth, db, at
 def test_upgrade_leaves_a_crate_already_off_the_manifest(client, auth, db, at_head):
     *_, added = _legacy_recount(client, auth, db, unload=True)
     assert added == []
+
+
+@pytest.mark.parametrize("before_upgrade", [True, False], ids=["before-upgrade", "before-completion"])
+def test_legacy_discrepancy_preserves_an_independently_revalidated_load(client, auth, db, at_head, before_upgrade):
+    shp, _, _, missing, added = _legacy_recount(client, auth, db, revalidate_before_upgrade=before_upgrade)
+    if before_upgrade:
+        assert added == []
+        assert close(client, auth, shp["id"]).json()["status"] == "CLOSED"
+    else:
+        [task] = added
+        token = db.get(m.Package, task.package_id).token
+        new_scan_id = _accept_replacement(client, auth, db, shp["id"], {"id": task.package_id, "token": token})
+        assert task.scan_id != new_scan_id
+        assert close(client, auth, shp["id"]).status_code == 409
+        done = client.post(f"{API}/segregation-tasks/{task.id}/complete",
+                           json={"reason": "Synthetic physical review confirms replacement scan"}, headers=auth("qe.ananya"))
+        assert done.status_code == 200, done.text
+        resolved = db.scalars(select(m.AuditEvent).where(m.AuditEvent.entity_id == task.id,
+                              m.AuditEvent.action == "SEGREGATION_TASK_COMPLETED")).one()
+        assert resolved.data["active_scan_id"] == new_scan_id and resolved.data["unloaded"] is False
+    db.expire_all()
+    replacement = db.scalars(select(m.Load).join(m.Scan, m.Scan.id == m.Load.accepted_scan_id)
+                             .where(m.Scan.client_event_id == "fresh-post-recount")).one()
+    assert replacement.removed_at is None
+    assert db.get(m.Package, replacement.package_id).label == missing
 
 
 @pytest.mark.parametrize("status,kind", [("IN_TRANSIT", "IN_TRANSIT_RECALL"), ("DELIVERED", "NOTIFY_CUSTOMER")])

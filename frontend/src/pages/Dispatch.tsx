@@ -163,7 +163,7 @@ function Reconciliation({ ship }: { ship: ShipView }) {
       <Modal open={!!doing} onClose={reset} title={`${doing?.type === 'MANIFEST_DISCREPANCY' ? 'Missing crate' : 'Disposition'} · ${doing?.package_label ?? 'crate'}`}>
         <div className="space-y-3">
           <div className="text-[12.5px] text-ink-2">{doing?.reason}</div>
-          {doing?.type === 'MANIFEST_DISCREPANCY' && <div className="rounded-lg bg-hold/10 px-3 py-2 text-[12px] text-ink-2">Resolving takes this crate off the manifest. If it was found, scan it again: it is loaded only through the full gate.</div>}
+          {doing?.type === 'MANIFEST_DISCREPANCY' && <div className="rounded-lg bg-hold/10 px-3 py-2 text-[12px] text-ink-2">Verify the crate’s physical location before recording a disposition. Only the load tied to this discrepancy can be removed. Any later accepted load stays on the manifest. Rescan the crate before reloading it.</div>}
           <Field label="What was physically done (audit)"><Textarea value={reason} onChange={e => setReason(e.target.value)} className="min-h-14" placeholder="e.g. Crate pulled from the truck and tagged red in quarantine cage Q2" /></Field>
           {done.error && <ErrorBox error={done.error} />}
           <Button variant="primary" className="w-full" disabled={!reason.trim()} loading={done.isPending} onClick={() => done.mutate(undefined, { onSuccess: reset })}>Record disposition</Button>

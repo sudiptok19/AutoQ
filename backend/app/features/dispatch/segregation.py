@@ -58,8 +58,8 @@ def complete(db: Session, p: Principal, task_id: str, reason: str) -> dict:
     the package belongs to a different, accepted scan (same truck or another). It is never removed here.
     Either way, a package recorded as loaded where the task does not expect it is a conflicting physical location:
     a Quality Engineer/Manager must verify where the crate really is and record the resolution; the load is unchanged.
-    MANIFEST_DISCREPANCY (a recovery recount did not find a manifested crate): a Quality Engineer/Manager resolves it, and
-    the crate comes off this manifest. If it is found, it is loaded again only through a fresh scan through the gate.
+    MANIFEST_DISCREPANCY (a recovery recount did not find a manifested crate): a Quality Engineer/Manager resolves it.
+    Only the load bound to the task's accepted scan can be removed. A later accepted load stays in place.
     DEVICE_RECONCILIATION is never completed here: it is settled by the recount record bound to it, which carries
     what was counted (POST /offline/snapshots/{id}/recovery-record)."""
     t0 = db.get(m.SegregationTask, task_id)
@@ -86,8 +86,13 @@ def complete(db: Session, p: Principal, task_id: str, reason: str) -> dict:
         raise ApiError(409, "TASK_COMPLETED", "Task already completed")
     now = datetime.now(UTC)
     unloaded, elsewhere, reopened = False, None, None
+    preserved_scan = None
     if t.type in ("REMOVAL_REQUIRED", "SEGREGATION_REQUIRED", "MANIFEST_DISCREPANCY") and load is not None:
-        if t.type in ("REMOVAL_REQUIRED", "MANIFEST_DISCREPANCY") and (t.shipment_id is None or load.shipment_id == t.shipment_id):
+        same_shipment = load.shipment_id == t.shipment_id
+        if t.type == "MANIFEST_DISCREPANCY" and same_shipment and load.accepted_scan_id != t.scan_id:
+            preserved_scan = load.accepted_scan_id
+        elif (t.type == "MANIFEST_DISCREPANCY" and same_shipment
+              or t.type == "REMOVAL_REQUIRED" and (t.shipment_id is None or same_shipment)):
             ship = db.get(m.Shipment, load.shipment_id)
             if ship.status in ("IN_TRANSIT", "DELIVERED"):
                 raise ApiError(409, "PACKAGE_DEPARTED", "Package already departed; use an in-transit recall task")
@@ -107,6 +112,8 @@ def complete(db: Session, p: Principal, task_id: str, reason: str) -> dict:
     t.status, t.completed_by, t.completed_at, t.completion_reason = "COMPLETED", p.id, now, reason
     db.flush()
     data = {"type": t.type, "unloaded": unloaded}
+    if preserved_scan is not None:
+        data |= {"task_scan_id": t.scan_id, "active_scan_id": preserved_scan, "load_left_unchanged": True}
     if elsewhere:
         data |= {"location_conflict": True, "recorded_on": elsewhere.code, "load_left_unchanged": True}
     audit.append(db, p.username, "SEGREGATION_LOCATION_CONFLICT_RESOLVED" if elsewhere else "SEGREGATION_TASK_COMPLETED", "segregation_task", t.id, reason, data=data)

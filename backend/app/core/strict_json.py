@@ -6,7 +6,7 @@ difference between what a device hashed and what the server validates. Refused w
 - the non-standard constants NaN, Infinity and -Infinity;
 - a body that is not valid UTF-8 JSON.
 Which bodies are inspected follows the framework's own classification (fastapi/routing.py, request body parsing):
-a body is decoded as JSON when the request has NO Content-Type, or when it is application/json or application/*+json.
+a body is decoded as JSON when Content-Type is absent or empty, or when it is application/json or application/*+json.
 Every such non-empty body is checked, on every method. More than one Content-Type header is ambiguous and refused
 (400) before anything is decoded. Multipart, forms and other declared media types pass through untouched.
 The body is read once and forwarded to the route unchanged."""
@@ -53,8 +53,8 @@ def classify(content_types: list[bytes]) -> str:
     """'json' | 'other' | 'ambiguous' — the same decision FastAPI makes when it decodes a request body."""
     if len(content_types) > 1:
         return "ambiguous"
-    if not content_types:
-        return "json"                       # FastAPI decodes a body without Content-Type as JSON
+    if not content_types or not content_types[0]:
+        return "json"                       # FastAPI treats absent and empty header values alike
     msg = MimeHeader()
     msg["content-type"] = content_types[0].decode("latin-1")
     if msg.get_content_maintype() == "application":

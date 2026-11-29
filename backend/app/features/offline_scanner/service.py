@@ -292,8 +292,10 @@ def attach_recovery_record(db: Session, p: Principal, snapshot_id: str, data: by
     if set(locations) != set(RECOVERY_LOCATIONS):
         raise bad("RECONCILIATION_SCOPE_INCOMPLETE", "Count both the truck and the staging lane", {"field": "locations", "required": list(RECOVERY_LOCATIONS)})
     note = note.strip()
-    loaded = dict(db.execute(select(m.Package.label, m.Package.id).join(m.Load, m.Load.package_id == m.Package.id)
-                             .where(m.Load.shipment_id == ship.id, m.Load.removed_at.is_(None))).all())
+    loaded = {label: (package_id, scan_id) for label, package_id, scan_id in db.execute(
+        select(m.Package.label, m.Package.id, m.Load.accepted_scan_id).join(m.Load, m.Load.package_id == m.Package.id)
+        .where(m.Load.shipment_id == ship.id, m.Load.removed_at.is_(None))
+    )}
     manifest = sorted(loaded)
     counted = sorted(dict.fromkeys(x.strip() for x in counted_packages if x.strip()))
     if disposition == "MATCHES_MANIFEST" and counted != manifest:
@@ -326,8 +328,10 @@ def attach_recovery_record(db: Session, p: Principal, snapshot_id: str, data: by
     # and a crate that turns up is loaded again only by a fresh scan through the gate.
     discrepancies = []
     for label in missing:
+        package_id, scan_id = loaded[label]
         discrepancies.append(segregation.create(
-            db, type="MANIFEST_DISCREPANCY", dedupe_key=f"recount-missing:{sn.id}:{loaded[label]}", package_id=loaded[label], shipment_id=ship.id,
+            db, type="MANIFEST_DISCREPANCY", dedupe_key=f"recount-missing:{sn.id}:{package_id}",
+            package_id=package_id, shipment_id=ship.id, scan_id=scan_id,
             reason=f"Recovery recount of {ship.code} (record {sha[:12]}) did not find manifested crate {label} on the truck or in staging. "
                    f"Locate it; it comes off the manifest, and is loaded again only by a fresh scan.",
             consignee_action={"action": segregation.ACTION["MANIFEST_DISCREPANCY"], "package": label, "shipment": ship.code}))

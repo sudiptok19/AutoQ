@@ -117,8 +117,8 @@ def _reconciliation_blockers(db: Session, s: m.Shipment) -> list[dict]:
                                   "on the device, or a Quality Manager must recover it")})
     for t in open_physical_tasks(db, s.id):
         pkg = db.get(m.Package, t.package_id) if t.package_id else None
-        msg = (f"recount did not find manifested crate {pkg.label if pkg else '?'} — a quality engineer must resolve it (it leaves the manifest; "
-               "rescan it if found)" if t.type == "MANIFEST_DISCREPANCY" else
+        msg = (f"recount did not find manifested crate {pkg.label if pkg else '?'} — Quality must verify its location "
+               "and resolve the recorded discrepancy" if t.type == "MANIFEST_DISCREPANCY" else
                f"{t.type.replace('_', ' ').lower()} {pkg.label if pkg else '(unidentified crate)'} is still open — record what was done first")
         out.append({"code": "PHYSICAL_TASK_OPEN", "task_id": t.id, "task_type": t.type, "package_id": t.package_id, "message": msg})
     return out
