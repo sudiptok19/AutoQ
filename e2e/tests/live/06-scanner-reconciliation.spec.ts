@@ -7,7 +7,7 @@ const SHIP = 'SHP-0005', MINE = 'PKG-0007', CONTESTED = 'PKG-0008'
 
 async function dock(page: Page) {
   await selectByPrefix(page.getByRole('combobox').first(), SHIP)
-  await expect(page.getByTestId(`crate-${MINE}`).or(page.getByText(/units · \d+ pkgs/)).first()).toBeVisible()
+  await expect(page.getByTestId(`crate-${MINE}`).or(page.getByText(/units loaded/)).first()).toBeVisible()
 }
 
 test('offline loads reconcile on a mounted scanner: acceptance, conflict, verification, settlement, close', async ({ browser }) => {
@@ -63,7 +63,7 @@ test('offline loads reconcile on a mounted scanner: acceptance, conflict, verifi
   await expect(panel).toContainText('disp.kiran')
   await expect(panel).toContainText(CONTESTED)
   await room.getByRole('button', { name: 'Close manifest' }).click()
-  await expect(room.getByText('MANIFEST_NOT_RECONCILED')).toBeVisible()
+  await expect(room.getByText('Can\'t close the manifest yet')).toBeVisible()   // MANIFEST_NOT_RECONCILED, with its blockers in words
 
   // A dispatcher may not "unload" a crate another accepted scan put on the truck; a QE verifies instead.
   await room.getByRole('button', { name: 'Record disposition…' }).click()

@@ -68,6 +68,8 @@
    The classic theme inlines its font utilities, so v2 sets them explicitly here. */
 [data-ui="v2"] .font-mono, [data-ui="v2"] .num, [data-ui="v2"] code, [data-ui="v2"] kbd { font-family: var(--font-id); }
 [data-ui="v2"] .font-sans { font-family: var(--font-ui); }
+/* Hints in a code field are words, not codes. */
+[data-ui="v2"] .font-mono::placeholder { font-family: var(--font-ui); letter-spacing: normal; }
 [data-ui="v2"] .eyebrow { display: none; }  /* eyebrow labels are retired in v2 (Impeccable craft floor) */
 [data-ui="v2"] .grid-bg { background-image: none; }
 [data-ui="v2"] .tnum { font-variant-numeric: tabular-nums; }

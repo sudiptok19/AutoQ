@@ -13,7 +13,7 @@ const Lots = lazy(() => import('./pages/Lots'))
 const Inspect = lazy(() => import('./pages/Inspect'))
 const Containment = lazy(() => import('./pages/Containment'))
 const Packing = lazy(() => import('./pages/Packing'))
-const Dispatch = lazy(() => import('./pages/Dispatch'))
+const Dispatch = lazy(() => import('./pages/DispatchPage'))   // redesigned; ?ui=classic for the previous page
 const Trace = lazy(() => import('./pages/Trace'))
 const Spc = lazy(() => import('./pages/Spc'))
 const Audit = lazy(() => import('./pages/Audit'))

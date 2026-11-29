@@ -10,14 +10,14 @@ import { Button, Card, CardHeader, Empty, ErrorBox, Field, Honesty, Input, Modal
 import { forgeToken } from '../lib/token'
 import { GateChecklist, ImageCapture, Reasons, SEAL_FIXTURES, type Captured } from '../components/domain'
 
-type ShipView = Shipment & { expected_units: number; loaded_units: number; scans: ScanDecision[] }
-type PkgView = Package & { units: Unit[]; shipment_id: string | null }
+export type ShipView = Shipment & { expected_units: number; loaded_units: number; scans: ScanDecision[] }
+export type PkgView = Package & { units: Unit[]; shipment_id: string | null }
 
-const deviceId = (() => { try { let d = localStorage.getItem('autoq-device'); if (!d) { d = 'web-' + Math.random().toString(36).slice(2, 6); localStorage.setItem('autoq-device', d) } return d } catch { return 'web-anon' } })()
+export const deviceId = (() => { try { let d = localStorage.getItem('autoq-device'); if (!d) { d = 'web-' + Math.random().toString(36).slice(2, 6); localStorage.setItem('autoq-device', d) } return d } catch { return 'web-anon' } })()
 let seq = Number((() => { try { return localStorage.getItem('autoq-seq') } catch { return null } })() ?? 0)
-const nextEventId = () => { seq++; try { localStorage.setItem('autoq-seq', String(seq)) } catch { /* ignore */ } return `${deviceId}:${String(seq).padStart(6, '0')}` }
+export const nextEventId = () => { seq++; try { localStorage.setItem('autoq-seq', String(seq)) } catch { /* ignore */ } return `${deviceId}:${String(seq).padStart(6, '0')}` }
 
-function SealRecheck({ pkg, onClose }: { pkg: PkgView; onClose: () => void }) {
+export function SealRecheck({ pkg, onClose }: { pkg: PkgView; onClose: () => void }) {
   const [cap, setCap] = useState<Captured | null>(null)
   const act = useAct(async () => { const f = new FormData(); f.set('image', cap!.blob, 'seal.jpg'); if (cap!.fixture) f.set('fixture', cap!.fixture); return api.post<SealCheck>(`/packages/${pkg.id}/seal-checks`, f) })
   const res = act.data
@@ -49,7 +49,7 @@ function SealRecheck({ pkg, onClose }: { pkg: PkgView; onClose: () => void }) {
  *  and unload/segregate orders without a recorded disposition. Close and departure refuse until both lists are empty. */
 const TASK_PILL: Record<string, string> = { REMOVAL_REQUIRED: 'UNLOAD', DEVICE_RECONCILIATION: 'RECONCILE', MANIFEST_DISCREPANCY: 'MISSING', SEGREGATION_REQUIRED: 'SEGREGATE' }
 
-function Reconciliation({ ship }: { ship: ShipView }) {
+export function Reconciliation({ ship }: { ship: ShipView }) {
   const { can } = useAuth()
   const auths = ship.offline_authorizations_open ?? [], tasks = ship.open_physical_tasks ?? []
   const [recovering, setRecovering] = useState<OfflineAuthorization | null>(null)

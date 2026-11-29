@@ -40,7 +40,7 @@ export const REASONS: Record<string, ReasonText> = {
   WRONG_PART: { tone: 'block', title: 'Wrong part', instruction: 'Keep it off the truck and return it to the outbound bay.', why: 'This package holds a different part number from the order.' },
   WRONG_ORDER: { tone: 'block', title: 'Wrong truck', instruction: 'Return it to the outbound bay.', why: 'It belongs to a different order.' },
   ORDER_QTY_EXCEEDED: { tone: 'block', title: 'Order already full', instruction: 'Don\'t load it. Return it to the outbound bay.', why: 'Loading it would ship more units than the order asked for.' },
-  QTY_MISMATCH: { tone: 'block', title: 'Quantity doesn\'t match', instruction: 'Don\'t close the truck. Count the crates and call your supervisor.', why: 'The units loaded don\'t match the order quantity.' },
+  QTY_MISMATCH: { tone: 'block', title: 'Truck not fully loaded', instruction: 'Load the remaining crates, or call your supervisor if the order changed.', why: 'The units loaded don\'t match the order quantity.' },
   ALREADY_LOADED: { tone: 'hold', title: 'Already loaded', instruction: 'It\'s already on this truck. Don\'t load it twice.', why: 'This crate was recorded earlier; this scan changed nothing.' },
   PACKAGE_NOT_FOUND: { tone: 'block', title: 'Unknown package', instruction: 'Keep it off the truck and check the label.', why: 'No package with this label exists.' },
   PACKAGE_NOT_SEALED: { tone: 'block', title: 'Not sealed', instruction: 'Send it back to packing to be sealed.', why: 'Only sealed packages can be loaded.' },

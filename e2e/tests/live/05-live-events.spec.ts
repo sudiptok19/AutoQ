@@ -10,6 +10,7 @@ test('a counterfeit scan at the dock reaches the control room in real time', asy
 
   await signIn(dock, 'disp.kiran', '/dispatch')
   await selectByPrefix(dock.getByRole('combobox').first(), 'SHP-0004')   // waits for the shipment list before scanning
+  await dock.locator('details', { hasText: 'Demo tools' }).locator('summary').click()   // the paste field lives under Demo tools
   const paste = dock.getByPlaceholder('Paste any AQ1.… token')
   await paste.fill('AQ1.not-a-real-label')
   await paste.press('Enter')
@@ -40,6 +41,7 @@ test('a critical alert raised while the control room was closed is shown when it
   const dock = await (await browser.newContext()).newPage()
   await signIn(dock, 'disp.kiran', '/dispatch')
   await selectByPrefix(dock.getByRole('combobox').first(), 'SHP-0004')
+  await dock.locator('details', { hasText: 'Demo tools' }).locator('summary').click()   // the paste field lives under Demo tools
   const paste = dock.getByPlaceholder('Paste any AQ1.… token')
   await paste.fill('AQ1.forged-while-away')
   await paste.press('Enter')

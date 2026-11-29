@@ -16,10 +16,11 @@ Astra's acceptance specs drive the UI by exact text. These names must either sta
 
 | Kept exactly (safety-critical, already learned) | Planned to change (to be agreed with Astra) |
 |---|---|
-| "Recover lost device…", "Recover and attach recount", "Attach record and settle", "Attach recount record…" | "LOAD BLOCKED" / "LOAD ACCEPTED" → instruction-band words ("Keep off the truck", "Load") |
-| "Download signed snapshot", "Snapshot verified", "Setup", "Queue", "Sync N event(s)" | "PROVISIONAL · LOAD" → "Provisional load" |
-| "Close manifest", "Record disposition", "Sign in" | The dispatch "Paste any AQ1.… token" field moves into "Demo tools" |
+| "Recover lost device…", "Recover and attach recount", "Attach record and settle", "Attach recount record…" | "PROVISIONAL · LOAD" → "Provisional load" (Batch 3, phone scanner) |
+| "Download signed snapshot", "Snapshot verified", "Setup", "Queue", "Sync N event(s)" | The dispatch "Paste any AQ1.… token" field moves into a folded "Demo tools" section (Batch 2; our specs only) |
+| "Close manifest", "Record disposition", "Sign in" | — |
 | The "Truck" and "Staging lane" checkbox labels, the "Phone dropped…" reason placeholder | — |
+| **Batch 2 decision:** "LOAD ACCEPTED" / "LOAD BLOCKED" stay as the instruction band's headline word. It's a clear verdict; the band adds the physical instruction and the plain reason below it. The `crate-<label>` test ids, the crates' "Scan" buttons and the truck picker as the page's first dropdown are kept too. | — |
 
 I'll send Astra this list when Batch 2 starts, so their acceptance bundle can move in the same window. Our own e2e specs (`e2e/tests/live`) are updated inside each batch.
 
