@@ -311,3 +311,19 @@ def test_upgrade_asks_for_carrier_or_consignee_follow_up_after_departure(client,
     shp, _, _, missing, added = _legacy_recount(client, auth, db, status=status)
     [t] = added
     assert t.type == kind and t.status == "OPEN" and t.consignee_action["package"] == missing
+
+
+def test_a_discrepancy_with_no_recorded_scan_removes_the_active_load(client, auth, db):
+    """An unbound MANIFEST_DISCREPANCY (an interim 0010 task 0011 could not pin to a proven scan) cannot show that the
+    active load is a later one: resolving it takes that load off the manifest, so the crate is rescanned through the gate."""
+    *_, a, b, shp = loaded_online(client, auth, db)
+    tid = segregation.create(db, type="MANIFEST_DISCREPANCY", dedupe_key="fixture:unbound", reason="Recount did not find it",
+                             package_id=a["id"], shipment_id=shp["id"])
+    db.commit()
+    assert db.get(m.SegregationTask, tid).scan_id is None
+    assert close(client, auth, shp["id"]).status_code == 409
+    done = client.post(f"{API}/segregation-tasks/{tid}/complete", json={"reason": "Searched: not found"}, headers=auth("qe.ananya"))
+    assert done.status_code == 200, done.text
+    assert manifest_labels(db, shp["id"]) == [b["label"]]
+    resolved = db.scalars(select(m.AuditEvent).where(m.AuditEvent.entity_id == tid, m.AuditEvent.action == "SEGREGATION_TASK_COMPLETED")).one()
+    assert resolved.data["unloaded"] is True and "active_scan_id" not in resolved.data

@@ -89,7 +89,9 @@ def complete(db: Session, p: Principal, task_id: str, reason: str) -> dict:
     preserved_scan = None
     if t.type in ("REMOVAL_REQUIRED", "SEGREGATION_REQUIRED", "MANIFEST_DISCREPANCY") and load is not None:
         same_shipment = load.shipment_id == t.shipment_id
-        if t.type == "MANIFEST_DISCREPANCY" and same_shipment and load.accepted_scan_id != t.scan_id:
+        # A later accepted load is kept only when the task names the load under review. A task with no recorded scan
+        # cannot prove the active load is a later one, so that load is treated as the one under review (fail closed).
+        if t.type == "MANIFEST_DISCREPANCY" and same_shipment and t.scan_id is not None and load.accepted_scan_id != t.scan_id:
             preserved_scan = load.accepted_scan_id
         elif (t.type == "MANIFEST_DISCREPANCY" and same_shipment
               or t.type == "REMOVAL_REQUIRED" and (t.shipment_id is None or same_shipment)):
