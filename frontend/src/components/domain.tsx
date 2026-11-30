@@ -4,7 +4,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import type { GateCheck, Reason } from '../api/types'
 import { API_MODE, api, evidenceSrc } from '../api/client'
 import { DEFAULT_GATE, canvasBlob, loadImageData, qualityGate, renderBracket, type FixtureKind } from '../lib/cv'
-import { Button, Honesty, Mono, Segmented, cx, toneVar } from './ui'
+import { Button, Honesty, Modal, Mono, Segmented, cx, toneVar } from './ui'
 
 /* ── Dispatch gate checklist ─────────────────────────────────── */
 const GATE_LABEL: Record<string, string> = {
@@ -200,16 +200,30 @@ export function Metric({ label, value, ok, rule }: { label: string; value: React
 
 /* ── QR label ── */
 export function QrLabel({ token, title, sub }: { token: string; title: string; sub?: string }) {
+  const [expanded, setExpanded] = useState(false)
+  const qr = {
+    value: token,
+    level: 'M' as const,
+    marginSize: 4,
+    shapeRendering: 'crispEdges',
+  }
   return (
-    <div className="flex items-center gap-4 rounded-xl border border-line bg-white p-3 text-black">
-      <QRCodeSVG value={token} size={112} level="M" marginSize={0} />
-      <div className="min-w-0">
-        <div className="font-mono text-[10px] tracking-widest text-neutral-500">AUTOQ-TRACE · SIGNED</div>
-        <div className="mt-0.5 font-mono text-[15px] font-semibold">{title}</div>
-        {sub && <div className="mt-0.5 font-mono text-[11px] text-neutral-600">{sub}</div>}
-        <div className="mt-2 max-w-[220px] break-all font-mono text-[9px] leading-tight text-neutral-400">{token.slice(0, 64)}…</div>
+    <>
+      <div className="grid gap-2 rounded-xl border border-line bg-white p-3 text-black">
+        <div className="min-w-0">
+          <div className="font-mono text-[10px] tracking-widest text-neutral-500">AUTOQ-TRACE · SIGNED</div>
+          <div className="mt-0.5 font-mono text-[15px] font-semibold">{title}</div>
+          {sub && <div className="mt-0.5 font-mono text-[11px] text-neutral-600">{sub}</div>}
+        </div>
+        <button type="button" onClick={() => setExpanded(true)} className="mx-auto block w-full max-w-[272px] rounded font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black" aria-haspopup="dialog">
+          <QRCodeSVG {...qr} size={272} className="block h-auto w-full" aria-hidden="true" />
+          <span className="block py-1 text-[13px] text-neutral-800 underline underline-offset-2">Enlarge QR</span>
+        </button>
       </div>
-    </div>
+      <Modal open={expanded} onClose={() => setExpanded(false)} title={`Signed QR · ${title}`} width={720}>
+        <QRCodeSVG {...qr} size={640} className="mx-auto block h-auto w-full max-w-[min(640px,68dvh)]" role="img" title={`Signed QR for ${title}`} />
+      </Modal>
+    </>
   )
 }
 
