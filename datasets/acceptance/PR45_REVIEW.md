@@ -1,5 +1,8 @@
 # Independent PR #45 acceptance
 
+> **Historical candidate report.** Published results and hold instructions below apply to the pinned pre-merge revision. PR #45 later merged into the accepted submission baseline. Use the current submission closeout for release status.
+
+
 Candidate `5889ea90e2d09002f11b3b8e5be2a8757b173cbc`, tree `c9191c05f41fd759a561a3decba7179aa025657c`, based on `8e8a60c`. Decision #35 contains the seven originally reported corrections plus the legacy drain and floor changes. Use the [portable setup](README.md) with this candidate SHA.
 
 ```sh

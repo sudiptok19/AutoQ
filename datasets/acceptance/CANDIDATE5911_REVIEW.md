@@ -1,5 +1,8 @@
 # Independent acceptance of PR #45 at 5911cc9
 
+> **Historical candidate report.** Published results and hold instructions below apply to the pinned pre-merge revision. PR #45 later merged into the accepted submission baseline. Use the current submission closeout for release status.
+
+
 Candidate `5911cc93ed39beb1135396f11260d1bae3fd28ef`, tree `fcaeea8685b18fee1eef8c58c623cd71a8a1b0e5`. Fresh PR #45 pointed to this candidate. PR #44 started at `fa96e02`. The detached candidate checkout had no tracked changes. The portable runner verified the SHA and tree before importing the candidate backend or starting the candidate frontend. Alembic reported `0010_discrepancy_event_scope` as the head.
 
 ## Diagnose the reported 19/20

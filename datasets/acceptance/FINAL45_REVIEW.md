@@ -1,5 +1,8 @@
 # Independent PR #45 acceptance, c729a05
 
+> **Historical candidate report.** Published results and hold instructions below apply to the pinned pre-merge revision. PR #45 later merged into the accepted submission baseline. Use the current submission closeout for release status.
+
+
 Candidate `c729a0598d5b1bb416d55bc64632205a736dda73`, tree `b50cae38309cd900d83e005e0ad125aac25465a9`. Decision #36 adds `0009_recovery_records`, an additive table over `0008_spc_reviews`, and the dedicated multipart recovery-record endpoint. A recovery record includes a digest primary key, unique snapshot reference, task and shipment references, attester, counted scope and manifest.
 
 Use the [portable setup](README.md) with the candidate SHA above. The changed tests are in [backend_cases.py](backend_cases.py). The browser checks use [final45-browser.spec.cjs](final45-browser.spec.cjs).

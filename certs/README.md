@@ -172,7 +172,7 @@ Astra led the integration and independently verified the database, signing key, 
 
 #### Integrated candidate acceptance
 
-Pin the backend and frontend to the same full commit in a dedicated checkout. Record its Git tree and database revision alongside each run. Evidence from a tree-identical commit carries forward. Record any later code delta before applying previous results to it.
+Pin the backend and frontend source revisions in a dedicated checkout. Record each Git tree and the database revision alongside the run. If the frontend is built separately, verify the code delta and record the asset manifest.
 
 The [independent acceptance bundle](../datasets/acceptance/README.md) provides the portable runner, expected baseline failures and macOS setup.
 
@@ -182,6 +182,22 @@ The [independent acceptance bundle](../datasets/acceptance/README.md) provides t
 - **Physical boundary.** Schedule the retained Vivo after the integrated regressions and restoration rehearsal pass. Keep the installed origin, device identity and historical checkpoint. Confirm the first v2 event extends the committed v1 head. Verify settlement by sequence and hash, real package-location evidence for recovery and a departure authorized by the plant server.
 
 Opus owns permanent placement of transactional coverage under the backend integration tests and the browser regression under e2e. A4 retains the pure digest and AQ1 vectors. A7 retains the physical acceptance record and this procedure.
+
+### Submission-day technical closeout
+
+On 30 November 2026 the Vivo X200t passed the real-phone software acceptance. Trusted LAN HTTPS, live API and WebSocket delivery had passed the original A7 run. The submission run verified camera decoding of the enlarged Packing QR, persistence through an offline reopen and authoritative dispatch sync with writer v2 and floor v1.
+
+The displayed QR decoded to the exact signed test label. The v2 event extended the five-event v1 history, bound the exact capture snapshot and matched the server checkpoint at sequence 6. The capture-to-sync interval was 25 minutes and 10 seconds. The server recorded one accepted test load and 11 gate checks. Identical replay returned the original accepted outcome with one load. The Vivo queue drained and the ordinary offline session was acknowledged at the matching checkpoint. The one registered scanner had zero open ordinary authorizations. The older recovery request remains blocked for physical reconciliation.
+
+The owner retained **writer v2 / floor v1** for submission. The floor v2 transition is deferred. Separate disposable simulations passed the lost-device recovery and competing-load software workflows. Their physical cargo sign-offs, industrial camera calibration and physical seal validation are deferred. Inspection and seal inputs were labeled prerecorded and synthetic test evidence. Raw screenshots, signed labels, device hashes, database backups and runtime artifacts stay in the private acceptance archive.
+
+| Recording component | Pinned version |
+| --- | --- |
+| Frontend source | [8ef38464fb020316b145b8b099e48925d0b4401b](https://github.com/sudiptok19/AutoQ/commit/8ef38464fb020316b145b8b099e48925d0b4401b) |
+| Compiled frontend, 36 production assets | [f5aefba28b471d6b63ddad7020c105aa309c9a35](https://github.com/sudiptok19/AutoQ/tree/f5aefba28b471d6b63ddad7020c105aa309c9a35) |
+| Verified backend | [08288283e7f15e2fa769abf75c194df19fa9fcce](https://github.com/sudiptok19/AutoQ/commit/08288283e7f15e2fa769abf75c194df19fa9fcce), migration 0011_event_task_links |
+
+The compiled archive stays separate from main. The asset-manifest SHA-256 is d146331724b566b63844b948cf3eb67e57715c122998b6f69483eb1cf2c419d3. Opus supplies the independent Mac recording environment and dataset.
 
 ## Renew the leaf and remove test trust
 
