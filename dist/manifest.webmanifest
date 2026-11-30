@@ -1,0 +1,1 @@
+{"name":"AutoQ-Trace Dock Scanner","short_name":"AutoQ Scan","description":"Signed package verification and offline-provisional loading scans.","start_url":"/scanner","display":"standalone","background_color":"#0a0c0f","theme_color":"#0a0c0f","lang":"en","scope":"/","icons":[{"src":"/mark.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}
