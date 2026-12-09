@@ -106,7 +106,9 @@ export function FactoryTwin({ hotspots = [], className, focus }: { hotspots?: Ho
       </svg>
 
       {hotspots.map((h, i) => {
-        const a = anchorPct(h.station); const right = h.side !== 'left'
+        const a = anchorPct(h.station)
+        // Labels on the right third of the scene open leftwards so they never run past the card edge.
+        const right = (h.side ?? (parseFloat(a.left) > 60 ? 'left' : 'right')) === 'right'
         return (
           <div key={i} className="rise pointer-events-none absolute" style={{ left: a.left, top: `calc(${a.top} + ${h.dy ?? 0}px)`, animationDelay: `${i * 60}ms` }}>
             <span className="absolute -translate-x-1/2 -translate-y-1/2"><span className="block size-3 rounded-full border-2 border-white shadow" style={{ background: `var(--${h.tone ?? 'accent'})` }} /></span>
