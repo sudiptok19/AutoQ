@@ -1,0 +1,85 @@
+/* Opening screen (shown once per browser session before the app), in the app's light "Precision Glass" style:
+   studio grey, frosted panels, teal accent. The entrance plays once; the pipeline dot and the live pulse are the only things that keep moving,
+   and reduced-motion users get the finished state with nothing moving. */
+.ld-root {
+  --ld-bg: #eef0f3;
+  --ld-ink: #0f1216;
+  --ld-muted: #6b7280;
+  --ld-blue: #0a978c;
+  --ld-blue-2: #077a71;
+  --ld-line: rgba(15, 18, 22, 0.07);
+  --ld-glass: rgba(255, 255, 255, 0.68);
+  --ld-edge: rgba(255, 255, 255, 0.9);
+  --ld-shadow: 0 8px 32px rgba(15, 18, 22, 0.06), 0 1px 2px rgba(15, 18, 22, 0.04);
+  --ld-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  position: fixed; inset: 0; z-index: 100; overflow-y: auto; overflow-x: hidden;
+  background: radial-gradient(1200px 700px at 30% 10%, rgba(255,255,255,.8), transparent 60%), linear-gradient(180deg, #f4f5f7, #e6e9ee);
+  background-color: var(--ld-bg); color: var(--ld-ink);
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.ld-mono { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+
+/* Backdrop: a faint grid that fades out toward the edges, and two soft blue glows. */
+.ld-grid {
+  position: absolute; inset: 0; pointer-events: none;
+  background-image: linear-gradient(var(--ld-line) 1px, transparent 1px), linear-gradient(90deg, var(--ld-line) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 80% 70% at 40% 40%, #000 30%, transparent 85%);
+  opacity: 0.8; animation: ld-fade 1.2s ease both;
+}
+.ld-glow {
+  position: absolute; pointer-events: none; border-radius: 9999px; filter: blur(80px);
+  animation: ld-fade 1.6s ease both;
+}
+
+.ld-pill {
+  display: inline-flex; align-items: center; gap: 0.6rem; border-radius: 9999px;
+  border: 1px solid var(--ld-edge); background: var(--ld-glass); box-shadow: var(--ld-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
+  padding: 0.45rem 1rem; font-size: 12px; letter-spacing: 0.04em;
+}
+.ld-chip {
+  border-radius: 9999px; border: 1px solid var(--ld-edge); background: rgba(255, 255, 255, 0.75);
+  box-shadow: var(--ld-shadow); padding: 0.55rem 1rem; font-size: 12.5px; color: #3d4652;
+}
+.ld-card {
+  border-radius: 1.5rem; border: 1px solid var(--ld-edge); background: var(--ld-glass);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: 0 30px 80px -40px rgba(15, 18, 22, 0.25), var(--ld-shadow);
+}
+.ld-mini { border-radius: 1rem; background: rgba(255, 255, 255, 0.72); padding: 0.75rem 0.9rem; }
+
+.ld-cta {
+  display: inline-flex; align-items: center; gap: 0.6rem; border-radius: 9999px;
+  background: var(--ld-blue); color: #fff; font-weight: 500; font-size: 15px; padding: 0.9rem 1.6rem;
+  box-shadow: 0 10px 28px -10px rgba(10, 151, 140, 0.8);
+  transition: transform 140ms var(--ld-ease), background-color 150ms ease, box-shadow 150ms ease;
+}
+.ld-cta:hover { background: #08877d; box-shadow: 0 12px 34px -10px rgba(10, 151, 140, 0.9); }
+.ld-cta:active { transform: scale(0.97); }
+.ld-cta:focus-visible { outline: 2px solid var(--ld-blue-2); outline-offset: 3px; }
+
+.ld-live { width: 8px; height: 8px; border-radius: 9999px; background: var(--ld-blue-2); animation: ld-pulse 1.8s ease-out infinite; }
+
+/* Entrance: each element rises into place on its own delay (set inline). */
+.ld-in { animation: ld-up 0.7s var(--ld-ease) both; }
+.ld-pop { animation: ld-pop 0.6s var(--ld-ease) both; }
+.ld-slide { animation: ld-slide 0.9s var(--ld-ease) both; }
+.ld-show { animation: ld-fade 0.5s ease both; }
+.ld-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ld-draw 1.1s cubic-bezier(0.65, 0, 0.35, 1) 0.75s forwards; }
+.ld-leaving { animation: ld-exit 0.28s ease forwards; }
+
+@keyframes ld-up { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes ld-pop { from { opacity: 0; transform: scale(0.84); } to { opacity: 1; transform: none; } }
+@keyframes ld-slide { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: none; } }
+@keyframes ld-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ld-draw { to { stroke-dashoffset: 0; } }
+@keyframes ld-exit { to { opacity: 0; transform: scale(1.012); } }
+@keyframes ld-pulse { 0% { box-shadow: 0 0 0 0 rgba(10, 151, 140, 0.5); } 100% { box-shadow: 0 0 0 9px rgba(10, 151, 140, 0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ld-grid, .ld-glow, .ld-in, .ld-pop, .ld-slide, .ld-show, .ld-live { animation: none; }
+  .ld-draw { animation: none; stroke-dashoffset: 0; }
+  .ld-leaving { animation: ld-fade 0.15s ease reverse forwards; }
+}
