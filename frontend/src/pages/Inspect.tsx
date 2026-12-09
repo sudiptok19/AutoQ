@@ -4,7 +4,8 @@ import { ScanLine, ShieldCheck, Stamp } from 'lucide-react'
 import { useAct, useGet } from '../api/hooks'
 import { api } from '../api/client'
 import { useAuth } from '../auth/auth'
-import type { Inspection, Lot, Line, Unit } from '../api/types'
+import type { Inspection, InspectionProfile, Lot, Line, Part, Unit } from '../api/types'
+import { PartGlyph } from '../components/PartGlyph'
 import { Button, Card, CardHeader, ErrorBox, Field, Honesty, Modal, Mono, PageHeader, Select, Status, Textarea, cx, toneVar, toneOf, ago } from '../components/ui'
 import { EvidenceImage, ImageCapture, Metric, PART_FIXTURES, QrLabel, Reasons, type Captured } from '../components/domain'
 
@@ -102,6 +103,8 @@ export default function Inspect() {
   const [sp] = useSearchParams()
   const { data: lots } = useGet<{ items: Lot[] }>('/lots')
   const { data: lines } = useGet<{ items: Line[] }>('/lines')
+  const { data: parts } = useGet<{ items: Part[] }>('/parts')
+  const { data: profs } = useGet<{ items: InspectionProfile[] }>('/inspection-profiles')
   const [lotId, setLotId] = useState<string>('')
   const { data: units } = useGet<{ items: Unit[] }>(lotId ? `/units?lot_id=${lotId}` : null)
   const [unitId, setUnitId] = useState<string>(sp.get('unit') ?? '')
@@ -122,6 +125,8 @@ export default function Inspect() {
   const resultUnit = all?.items.find(u => u.id === result?.unit_id) ?? units?.items.find(u => u.id === result?.unit_id)
   const lot = lots?.items.find(l => l.id === lotId)
   const line = lines?.items.find(l => l.id === lot?.line_id)
+  const part = parts?.items.find(p => p.id === lot?.part_id)
+  const prof = profs?.items.find(p => p.part_id === part?.id && p.station_id === line?.station_id)
 
   const submit = useAct(async () => {
     const f = new FormData(); f.set('unit_id', unitId); f.set('station_id', line?.station_id ?? ''); f.set('image', cap!.blob, 'capture.jpg'); if (cap!.fixture) f.set('fixture', cap!.fixture)
@@ -143,6 +148,17 @@ export default function Inspect() {
               </Select>
             </Field>
           </div>
+          {part && <div className="mx-5 mb-5 flex items-center gap-3 rounded-2xl bg-surface/70 px-3 py-2">
+            <PartGlyph name={part.name} size={48} />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13.5px]"><Mono className="font-semibold">{part.part_number}</Mono> · {part.name}</div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted">
+                {prof?.calibrated ? <>Judged by profile rev {prof.calibration_version} · {prof.method_version} at {line?.station_id}</>
+                  : <><Honesty kind="uncalibrated" /> {prof ? 'Profile not calibrated at this station' : 'No profile at this station'}: every capture will HOLD</>}
+              </div>
+            </div>
+            <Link to={`/parts/${part.id}`} className="shrink-0 text-[12px] text-accent hover:underline">Profile →</Link>
+          </div>}
           <div className="border-t border-line/60 p-5">
             <div className="eyebrow mb-3">2 · Capture</div>
             <ImageCapture kind="part" fixtures={PART_FIXTURES} captured={cap} onCaptured={c => { setCap(c); setResult(null) }} />

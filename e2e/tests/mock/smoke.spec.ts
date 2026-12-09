@@ -42,3 +42,16 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 393, height: 851
     await expect(large).toBeHidden()
   })
 }
+
+test('an admin adds a part; it is not inspectable until profiled and calibrated', async ({ page }) => {
+  await signIn(page, 'admin', '/parts')
+  await expect(page.getByText('Ready on every line')).toBeVisible()
+  await page.getByRole('button', { name: 'New part' }).click()
+  await page.getByLabel('Part number').fill('PN-52300')
+  await page.getByLabel('Name').fill('Spur gear 32T')
+  await expect(page.getByRole('img', { name: 'Gear illustration' }).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Create part' }).click()
+  await expect(page.getByRole('heading', { name: 'Spur gear 32T' })).toBeVisible()
+  await expect(page.getByText('Ready on 0 of 2 lines')).toBeVisible()
+  await expect(page.getByText('Not set up: lots of this part on this line cannot be inspected to PASS.')).toHaveCount(2)
+})

@@ -1,7 +1,7 @@
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Activity, Bell, BellOff, Boxes, ClipboardList, FileText, Siren, Gauge, Layers, LogOut, Menu, Moon, Network, PackageCheck, RotateCcw, ScanLine, Search, ShieldAlert, Sun, Truck, X, ChevronsUpDown } from 'lucide-react'
+import { Activity, Bell, BellOff, Boxes, ClipboardList, Cog, FileText, Siren, Gauge, Layers, LogOut, Menu, Moon, Network, PackageCheck, RotateCcw, ScanLine, Search, ShieldAlert, Sun, Truck, X, ChevronsUpDown } from 'lucide-react'
 import { useAuth, ROLE_LABEL, DEV_USERS } from '../auth/auth'
 import { API_MODE, api } from '../api/client'
 import { useGet } from '../api/hooks'
@@ -12,6 +12,7 @@ import { LiveBadge, LiveEventsProvider, useLive } from '../live/LiveEvents'
 const NAV: { group: string; items: { to: string; label: string; icon: ReactNode; badge?: (s?: DashboardSummary) => number | undefined }[] }[] = [
   { group: 'Plant', items: [{ to: '/', label: 'Overview', icon: <Gauge size={16} /> }] },
   { group: 'Flow', items: [
+    { to: '/parts', label: 'Parts & profiles', icon: <Cog size={16} /> },
     { to: '/lots', label: 'Material & lots', icon: <Layers size={16} /> },
     { to: '/inspect', label: 'Inspection', icon: <ScanLine size={16} /> },
     { to: '/containment', label: '4M containment', icon: <ShieldAlert size={16} />, badge: s => s?.active_containments || undefined },
