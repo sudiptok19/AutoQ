@@ -4,7 +4,7 @@
  * Seed follows CONTRACT §9 (see docs/CONTRACT.md).
  */
 import type {
-  AuditEvent, Containment, Customer, FourMEvent, Heat, Inspection, Line, Lot, Order, Package, Part, Passport,
+  AuditEvent, Containment, Customer, FourMEvent, Heat, Inspection, InspectionProfile, Line, Lot, Order, Package, Part, Passport,
   QualityStatus, Recall, ScanDecision, SealCheck, Shipment, SegregationTask, Supplier, User } from '../api/types'
 import { b64url, canonicalize, fromB64url } from '../lib/canonical'
 import { newKeyPair, sha256Hex, signToken } from '../lib/token'
@@ -24,6 +24,7 @@ export interface Policies {
 export interface MockState {
   version: number; counter: number; seeded_at: string
   keys: KeyRow[]; users: User[]; suppliers: Supplier[]; parts: Part[]; lines: Line[]; heats: Heat[]; lots: LotRow[]
+  profiles?: InspectionProfile[]
   lotHeld: Record<string, boolean>
   units: UnitRow[]; inspections: Inspection[]; passports: Passport[]; events: FourMEvent[]; containments: Containment[]
   customers: Customer[]; orders: Order[]; packages: Package[]; seal_checks: SealCheck[]; shipments: Shipment[]; scans: ScanDecision[]

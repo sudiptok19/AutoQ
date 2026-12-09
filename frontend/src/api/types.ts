@@ -9,7 +9,13 @@ export type Verdict = 'PASS' | 'HOLD' | 'REJECT'
 export interface Reason { code: string; message: string; ref?: string | null }
 
 export interface Supplier { id: string; name: string; code: string; synthetic?: boolean }
-export interface Part { id: string; part_number: string; name: string; drawing_rev: string; inspection_profile_id: string }
+export interface Part { id: string; part_number: string; name: string; drawing_rev: string; inspection_profile_id: string | null; is_a_part?: boolean; default_sample_size?: number }
+/** One revision of how a part is judged at a line's camera station. Golden upload and calibration each make a new revision. */
+export interface InspectionProfile {
+  id: string; part_id: string; station_id: string; method_version: string; calibration_version: number; calibrated: boolean
+  reference_sha256: string | null; reference_url?: string | null; active?: boolean; created_at?: string
+  thresholds?: { hold?: number; reject?: number; calibration?: { samples: number; false_accepts: number; false_rejects: number; unverifiable: number; by: string; reason: string; evaluation_sha256: string } }
+}
 export interface Line { id: string; name: string; station_id: string }
 export interface Heat { id: string; heat_code: string; supplier_id: string; material_grade: string; certificate_sha256: string; certificate_name: string; received_at: string; held?: boolean }
 export interface Lot {

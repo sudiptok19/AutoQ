@@ -1,9 +1,10 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { FileCheck2, Factory, Layers } from 'lucide-react'
 import { useGet } from '../api/hooks'
-import type { Heat, Line, Lot, Supplier, Unit } from '../api/types'
+import type { Heat, Line, Lot, Part, Supplier, Unit } from '../api/types'
 import { Card, CardHeader, Mono, PageHeader, Pill, Spinner, Status, cx, fmtDateTime, toneOf, toneVar, Honesty } from '../components/ui'
 import { StackBar } from '../components/domain'
+import { PartGlyph } from '../components/PartGlyph'
 
 export default function Lots() {
   const { id } = useParams(); const nav = useNavigate()
@@ -11,6 +12,8 @@ export default function Lots() {
   const { data: heats } = useGet<{ items: Heat[] }>('/heats')
   const { data: sups } = useGet<{ items: Supplier[] }>('/suppliers')
   const { data: lines } = useGet<{ items: Line[] }>('/lines')
+  const { data: parts } = useGet<{ items: Part[] }>('/parts')
+  const partOf = (l?: Lot) => parts?.items.find(p => p.id === l?.part_id)
   const lotId = id ?? lots?.items[0]?.id
   const lot = lots?.items.find(l => l.id === lotId)
   const { data: units } = useGet<{ items: Unit[] }>(lotId ? `/units?lot_id=${lotId}` : null)
@@ -42,7 +45,7 @@ export default function Lots() {
               {lots?.items.map(l => (
                 <li key={l.id}>
                   <button onClick={() => nav(`/lots/${l.id}`)} className={cx('w-full px-5 py-3 text-left hover:bg-surface-2', l.id === lotId && 'bg-surface-2')}>
-                    <div className="flex items-center gap-2"><Mono className="font-semibold">{l.lot_code}</Mono><span className="text-[11.5px] text-muted">{lines?.items.find(x => x.id === l.line_id)?.name}</span>
+                    <div className="flex items-center gap-2"><PartGlyph name={partOf(l)?.name} size={26} className="-my-1 shrink-0" title={partOf(l)?.name} /><Mono className="font-semibold">{l.lot_code}</Mono><span className="truncate text-[11.5px] text-muted">{lines?.items.find(x => x.id === l.line_id)?.name} · {partOf(l)?.part_number}</span>
                       <span className="ml-auto flex gap-1">{l.held && <Pill tone="reject">QUARANTINED</Pill>}{l.containment_ids.length > 0 && <Pill tone="hold">CONTAINED</Pill>}</span></div>
                     <div className="mt-2"><StackBar parts={[{ value: l.counts.PASS, color: 'var(--pass)', label: 'PASS' }, { value: l.counts.HOLD, color: 'var(--hold)', label: 'HOLD' }, { value: l.counts.REJECT, color: 'var(--reject)', label: 'REJECT' }, { value: l.counts.UNINSPECTED, color: 'var(--line-strong)', label: 'UNINSPECTED' }]} height={6} /></div>
                   </button>
@@ -56,6 +59,11 @@ export default function Lots() {
           {!lot ? <Spinner /> : <>
             <CardHeader eyebrow="Lot detail" title={<span className="flex items-center gap-2"><Layers size={15} className="text-accent" /> {lot.lot_code}</span>}
               right={<Link to={`/trace?q=${lot.lot_code}`} className="text-[12px] text-accent hover:underline">Trace genealogy →</Link>} />
+            <Link to={`/parts/${lot.part_id}`} className="mx-5 mb-2 flex items-center gap-3 rounded-2xl bg-surface/70 px-3 py-2 hover:bg-surface">
+              <PartGlyph name={partOf(lot)?.name} size={44} />
+              <span className="min-w-0"><span className="eyebrow block">Part</span><span className="block truncate text-[13.5px]"><Mono className="font-semibold">{partOf(lot)?.part_number}</Mono> · {partOf(lot)?.name}</span></span>
+              <span className="ml-auto text-[12px] text-accent">Profiles →</span>
+            </Link>
             <div className="grid gap-2 px-5 pb-3 pt-1 sm:grid-cols-4">
               {[['Line', lines?.items.find(x => x.id === lot.line_id)?.name], ['Heat(s)', lot.heat_ids.map(h => heats?.items.find(x => x.id === h)?.heat_code).join(', ')], ['Planned qty', lot.planned_qty], ['Created', fmtDateTime(lot.created_at)]].map(([k, v]) => (
                 <div key={String(k)} className="rounded-2xl bg-surface/70 px-4 py-3"><div className="eyebrow">{k}</div><div className="num mt-1 text-[13px]">{v}</div></div>

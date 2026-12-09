@@ -13,6 +13,7 @@ try { document.documentElement.dataset.theme = localStorage.getItem('autoq-theme
 
 const Overview = lazy(() => import('./pages/Overview'))
 const Lots = lazy(() => import('./pages/Lots'))
+const Parts = lazy(() => import('./pages/Parts'))
 const Inspect = lazy(() => import('./pages/Inspect'))
 const Containment = lazy(() => import('./pages/Containment'))
 const Packing = lazy(() => import('./pages/Packing'))
@@ -37,6 +38,8 @@ function Gate() {
         <Route path="/scanner" element={<Scanner />} />
         <Route element={<AppShell />}>
           <Route index element={<Overview />} />
+          <Route path="parts" element={<Parts />} />
+          <Route path="parts/:id" element={<Parts />} />
           <Route path="lots" element={<Lots />} />
           <Route path="lots/:id" element={<Lots />} />
           <Route path="units/:id" element={<UnitPage />} />

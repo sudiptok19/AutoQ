@@ -1,5 +1,5 @@
 /* Mock implementation of the /api/v1 contract. Mirrors server-side policy so the UI can be exercised end-to-end. */
-import type { Report8D, ReportItem, SegregationTask, Containment, Eligibility, FourMEvent, GateCheck, Inspection, Lot, Package, Reason, Recall, RecallImpact, Role, ScanDecision, SealCheck, Shipment, SpcSeries, TraceGraph, TraceNode, TraceEdge, User } from '../api/types'
+import type { InspectionProfile, Part, Report8D, ReportItem, SegregationTask, Containment, Eligibility, FourMEvent, GateCheck, Inspection, Lot, Package, Reason, Recall, RecallImpact, Role, ScanDecision, SealCheck, Shipment, SpcSeries, TraceGraph, TraceNode, TraceEdge, User } from '../api/types'
 import { goldenDiff, loadImageData, qualityGate, renderBracket } from '../lib/cv'
 import { verifyToken, sha256Hex } from '../lib/token'
 import { GENESIS, verifyChain } from '../lib/chain'
@@ -90,6 +90,96 @@ r('GET', '/units/:id', ({ params }) => {
 })
 r('GET', '/policies', () => S.policies)
 
+/* ── catalog admin: parts, inspection profiles, lots (mirrors catalog_sampling + component_vision) ── */
+const CODE = /^[A-Za-z0-9._-]{1,40}$/
+const seededCal = (by: string) => ({ samples: 120, false_accepts: 0, false_rejects: 3, unverifiable: 2, by, reason: 'Demo calibration on synthetic fixture captures', evaluation_sha256: sha256Hex('demo held-out evaluation') })
+const profiles = (): InspectionProfile[] => S.profiles ??= S.lines.map((ln, i) => ({
+  id: i === 1 ? 'prof_bracket' : `prof_bracket_${ln.id}`, part_id: 'part_44120', station_id: ln.station_id, method_version: 'gd-0.3', calibration_version: 2,
+  calibrated: true, reference_sha256: 'fixture-golden-7', reference_url: 'fixture:golden:7', active: true, created_at: S.seeded_at,
+  thresholds: { hold: 0.45, reject: 0.7, calibration: seededCal('qm.farhan') },
+}))
+const profile = (id: string) => profiles().find(p => p.id === id) ?? nf('Inspection profile')
+const activeProfile = (partId: string, station: string) => profiles().find(p => p.part_id === partId && p.station_id === station && p.active)
+const revise = (old: InspectionProfile, patch: Partial<InspectionProfile>): InspectionProfile => {
+  old.active = false
+  const next: InspectionProfile = { ...old, ...patch, id: nextId('prof'), calibration_version: old.calibration_version + 1, active: true, created_at: now() }
+  profiles().push(next)
+  const part = S.parts.find(p => p.id === old.part_id); if (part) part.inspection_profile_id = next.id
+  return next
+}
+r('GET', '/inspection-profiles', () => ({ items: profiles().filter(p => p.active), next_cursor: null }))
+r('GET', '/inspection-profiles/:id', ({ params }) => profile(params[0]))
+r('POST', '/parts', c => {
+  const user = need(c, 'admin'); const b = c.body ?? {}
+  if (!CODE.test(b.part_number ?? '') || !b.name?.trim() || !b.drawing_rev?.trim()) throw new HttpError(422, 'VALIDATION_ERROR', 'Part number (letters, digits, . _ -), name and drawing revision are required')
+  if (S.parts.some(p => p.part_number === b.part_number)) throw new HttpError(409, 'PART_EXISTS', `Part ${b.part_number} exists`)
+  const part: Part = { id: nextId('part'), part_number: b.part_number, name: b.name.trim(), drawing_rev: b.drawing_rev.trim(), is_a_part: !!b.is_a_part, default_sample_size: Number(b.default_sample_size) || 5, inspection_profile_id: null }
+  S.parts.push(part); audit(user.username, 'PART_CREATED', 'part', part.id, undefined, { part_number: part.part_number, is_a_part: !!part.is_a_part }); save()
+  return part
+})
+r('POST', '/inspection-profiles', c => {
+  const user = need(c, 'quality_engineer', 'quality_manager'); const { part_id, station_id } = c.body ?? {}
+  const part = S.parts.find(p => p.id === part_id) ?? nf('Part')
+  if (!S.lines.some(l => l.station_id === station_id)) throw new HttpError(404, 'STATION_NOT_FOUND', 'No line uses that station')
+  if (activeProfile(part_id, station_id)) throw new HttpError(409, 'PROFILE_EXISTS', 'An active profile already exists for this part and station; upload a new golden to revise it')
+  const prof: InspectionProfile = { id: nextId('prof'), part_id, station_id, method_version: 'gd-0.3', calibration_version: 1, calibrated: false, reference_sha256: null, reference_url: null, thresholds: {}, active: true, created_at: now() }
+  profiles().push(prof); part.inspection_profile_id = prof.id
+  audit(user.username, 'PROFILE_CREATED', 'inspection_profile', prof.id, undefined, { part: part.part_number, station: station_id, method: 'gd-0.3' }); save()
+  return prof
+})
+r('POST', '/inspection-profiles/:id/golden', async c => {
+  const user = need(c, 'quality_engineer', 'quality_manager')
+  const old = profile(c.params[0]); const img = (c.body as FormData).get('image') as Blob | null
+  if (!img) throw new HttpError(422, 'IMAGE_REQUIRED', 'Attach a golden reference image')
+  const { dataUrl } = await loadImageData(img)
+  const sha = sha256Hex(dataUrl); S.evidence[sha] = dataUrl
+  const next = revise(old, { calibrated: false, reference_sha256: sha, reference_url: `mock-evidence:${sha}`, thresholds: { hold: old.thresholds?.hold, reject: old.thresholds?.reject } })
+  audit(user.username, 'REFERENCE_ENROLLED', 'inspection_profile', next.id, undefined, { previous: old.id, reference: sha }); save()
+  return next
+})
+r('POST', '/inspection-profiles/:id/calibrate', async c => {
+  const user = need(c, 'quality_manager'); const f = c.body as FormData
+  const old = profile(c.params[0])
+  if (!old.active) throw new HttpError(409, 'PROFILE_SUPERSEDED', 'Calibrate the active revision')
+  if (!old.reference_sha256) throw new HttpError(409, 'REFERENCE_MISSING', 'Upload a golden reference before calibrating')
+  const hold = Number(f.get('hold')), reject = Number(f.get('reject')), reason = String(f.get('reason') ?? '').trim()
+  if (!(0 < hold && hold < reject && reject <= 1)) throw new HttpError(422, 'THRESHOLDS_INVALID', 'Require 0 < hold < reject <= 1')
+  if (!reason) throw new HttpError(422, 'VALIDATION_ERROR', 'A reason is required')
+  let counts: { samples: number; false_accepts: number; false_rejects: number; unverifiable: number }
+  try {
+    const rep = JSON.parse(await (f.get('evaluation') as Blob).text())
+    counts = { samples: rep.samples, false_accepts: rep.false_accepts, false_rejects: rep.false_rejects, unverifiable: rep.unverifiable }
+    if (!Object.values(counts).every(v => Number.isInteger(v) && v >= 0) || counts.samples < 1) throw new Error()
+  } catch { throw new HttpError(422, 'EVALUATION_INVALID', 'Evaluation report must be JSON with integer samples, false_accepts, false_rejects, unverifiable') }
+  const evalSha = sha256Hex(JSON.stringify(counts) + reason)
+  const next = revise(old, { calibrated: true, thresholds: { hold, reject, calibration: { evaluation_sha256: evalSha, ...counts, by: user.username, reason } } })
+  audit(user.username, 'PROFILE_CALIBRATED', 'inspection_profile', next.id, reason, { previous: old.id, hold, reject, evaluation: evalSha, ...counts }); save()
+  return next
+})
+r('POST', '/lots', c => {
+  const user = need(c, 'admin', 'operator', 'quality_engineer', 'quality_manager'); const b = c.body ?? {}
+  if (!CODE.test(b.lot_code ?? '')) throw new HttpError(422, 'VALIDATION_ERROR', 'Lot code: letters, digits, . _ - (max 40)')
+  const heats: string[] = b.heat_ids ?? []
+  if (new Set(heats).size !== 1) throw new HttpError(422, 'LOT_SINGLE_HEAT_REQUIRED', 'New lots take exactly one material heat')
+  if (!S.parts.some(p => p.id === b.part_id)) nf('Part'); if (!S.lines.some(l => l.id === b.line_id)) nf('Line')
+  const heat = S.heats.find(h => h.id === heats[0]) ?? nf('Heat')
+  if (S.lotHeld['heat:' + heat.id]) throw new HttpError(409, 'HEAT_QUARANTINED', `Heat ${heat.heat_code} is quarantined`)
+  if (S.lots.some(l => l.lot_code === b.lot_code)) throw new HttpError(409, 'LOT_EXISTS', `Lot ${b.lot_code} exists`)
+  const qty = Number(b.planned_qty); if (!Number.isInteger(qty) || qty < 1 || qty > 100_000) throw new HttpError(422, 'VALIDATION_ERROR', 'Planned quantity must be 1–100000')
+  const lot = { id: nextId('lot'), lot_code: b.lot_code, part_id: b.part_id, line_id: b.line_id, heat_ids: [heat.id], planned_qty: qty, created_at: now() }
+  S.lots.push(lot); audit(user.username, 'LOT_CREATED', 'lot', lot.id, undefined, { lot_code: lot.lot_code, heat: heat.heat_code, planned_qty: qty }); save()
+  return lotView(lot)
+})
+r('POST', '/lots/:id/units', c => {
+  const user = need(c, 'operator', 'admin')
+  const lot = S.lots.find(l => l.id === c.params[0]) ?? nf('Lot'); const count = Number(c.body?.count)
+  if (!Number.isInteger(count) || count < 1 || count > 500) throw new HttpError(422, 'VALIDATION_ERROR', 'Serialize 1–500 units per call')
+  const have = S.units.filter(u => u.lot_id === lot.id).length
+  const made: UnitRow[] = Array.from({ length: count }, (_, i) => ({ id: nextId('unit'), serial: `${lot.lot_code}-${String(have + i + 1).padStart(4, '0')}`, lot_id: lot.id, part_id: lot.part_id, quality_status: 'UNINSPECTED', passport_id: null, package_id: null, created_at: now(), held: !!S.lotHeld[lot.id] }))
+  S.units.push(...made); audit(user.username, 'UNITS_SERIALIZED', 'lot', lot.id, undefined, { count, first: made[0].serial, last: made.at(-1)!.serial }); save()
+  return { items: made.map(unitView), next_cursor: null }
+})
+
 /* ── inspection ── */
 let goldenCache: ImageData | null = null
 const golden = () => goldenCache ??= renderBracket('golden').getContext('2d')!.getImageData(0, 0, 640, 480)
@@ -111,11 +201,12 @@ r('POST', '/inspections', async c => {
   const tight = contained ? 1 - S.policies.containment.threshold_tightening : 1
   const hold_t = Math.round(pol.hold_threshold * tight * 1000) / 1000, rej_t = Math.round(pol.reject_threshold * tight * 1000) / 1000
   // The mock's golden reference is a synthetic render, so it is only "calibrated" for synthetic fixture captures.
-  const calibrated = !!fixture
+  const prof = activeProfile(u.part_id, String(f.get('station_id') ?? '')) ?? profiles().find(p => p.part_id === u.part_id && p.active)
+  const calibrated = !!fixture && !!prof?.calibrated
   const reasons: Reason[] = []
   let score: number | null = null, heat: string | null = null, regions: any[] = []
   if (!gate.passed) gate.failures.forEach(code => reasons.push({ code, message: { IMAGE_QUALITY_BLUR: `Sharpness ${gate.blur_laplacian_var} < ${gate.thresholds.blur_min}`, IMAGE_QUALITY_GLARE: `Glare ${(gate.glare_ratio * 100).toFixed(1)}% > ${gate.thresholds.glare_max * 100}%`, IMAGE_QUALITY_RESOLUTION: `${origW}×${origH} below minimum` }[code] ?? code }))
-  else if (!calibrated) reasons.push({ code: 'MODEL_UNCALIBRATED', message: 'No calibrated golden reference for this capture source (mock backend only calibrates synthetic fixtures). Fails safe to HOLD.' })
+  else if (!calibrated) reasons.push({ code: 'MODEL_UNCALIBRATED', message: prof?.calibrated ? 'No calibrated golden reference for this capture source (mock backend only calibrates synthetic fixtures). Fails safe to HOLD.' : 'This part has no calibrated inspection profile at this station yet. Fails safe to HOLD.' })
   else {
     const d = goldenDiff(data, golden()); score = d.score; regions = d.regions
     const hsha = sha256Hex(d.heatmap); S.evidence[hsha] = d.heatmap; heat = `mock-evidence:${hsha}`
