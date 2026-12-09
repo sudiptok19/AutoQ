@@ -13,12 +13,12 @@ const GATE_LABEL: Record<string, string> = {
 }
 export function GateChecklist({ checks, animate }: { checks: GateCheck[]; animate?: boolean }) {
   return (
-    <ol className="grid gap-1">
+    <ol className="grid gap-1.5 2xl:grid-cols-2">
       {checks.map((c, i) => {
         const tone = c.status === 'PASS' ? 'pass' : c.status === 'FAIL' ? 'reject' : c.status === 'WARN' ? 'hold' : 'neutral'
         return (
-          <li key={c.gate} className={cx('flex items-start gap-3 rounded-lg px-2.5 py-1.5', animate && 'rise', c.status === 'FAIL' && 'bg-reject/8')} style={animate ? { animationDelay: `${i * 45}ms` } : undefined}>
-            <span className="mt-0.5 grid size-4.5 shrink-0 place-items-center rounded-full" style={{ background: `color-mix(in srgb, ${toneVar[tone]} 18%, transparent)`, color: toneVar[tone] }}>
+          <li key={c.gate} className={cx('flex items-start gap-3 rounded-2xl px-3 py-2', animate && 'rise', c.status === 'FAIL' ? 'bg-reject/8 ring-1 ring-reject/25' : 'bg-surface/70')} style={animate ? { animationDelay: `${i * 45}ms` } : undefined}>
+            <span className="mt-px grid size-5 shrink-0 place-items-center rounded-full" style={{ background: `color-mix(in srgb, ${toneVar[tone]} 18%, transparent)`, color: toneVar[tone] }}>
               {c.status === 'PASS' ? <Check size={11} strokeWidth={3} /> : c.status === 'FAIL' ? <X size={11} strokeWidth={3} /> : c.status === 'WARN' ? <TriangleAlert size={10} /> : <Minus size={11} />}
             </span>
             <span className="num w-5 shrink-0 text-[10.5px] leading-5 text-muted">{String(i + 1).padStart(2, '0')}</span>
@@ -49,9 +49,9 @@ export function Reasons({ reasons, empty }: { reasons: Reason[]; empty?: ReactNo
 export function EvidenceImage({ url, heatmap, regions, className }: { url?: string | null; heatmap?: string | null; regions?: { x: number; y: number; w: number; h: number; score: number }[]; className?: string }) {
   const [show, setShow] = useState(true)
   const src = evidenceSrc(url), hm = evidenceSrc(heatmap)
-  if (!src) return <div className={cx('grid aspect-[4/3] place-items-center rounded-lg border border-dashed border-line text-xs text-muted', className)}>No image evidence</div>
+  if (!src) return <div className={cx('grid aspect-[4/3] place-items-center rounded-xl border border-dashed border-line text-xs text-muted', className)}>No image evidence</div>
   return (
-    <div className={cx('relative overflow-hidden rounded-lg border border-line bg-black', className)}>
+    <div className={cx('relative overflow-hidden rounded-xl border border-line bg-black', className)}>
       <img src={src} alt="Inspection evidence" className="block aspect-[4/3] w-full object-contain" />
       {hm && show && <img src={hm} alt="Difference heatmap" className="pointer-events-none absolute inset-0 aspect-[4/3] w-full object-contain mix-blend-screen" />}
       {show && regions?.map((r, i) => (
@@ -150,30 +150,30 @@ export function ImageCapture({ fixtures, kind, onCaptured, captured }: { fixture
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {fixtures.map(f => (
             <button key={f.value} onClick={() => pickFixture(f.value)}
-              className={cx('rounded-lg border px-3 py-2 text-left transition', fixture === f.value ? 'border-accent bg-accent-soft' : 'border-line hover:border-line-strong')}>
+              className={cx('rounded-xl border px-3 py-2 text-left transition', fixture === f.value ? 'border-accent bg-accent-soft' : 'border-line hover:border-line-strong')}>
               <div className="text-[12.5px] font-medium">{f.label}</div><div className="text-[11px] text-muted">{f.hint}</div>
             </button>
           ))}
         </div>
       )}
       {mode === 'upload' && (
-        <button onClick={() => fileRef.current?.click()} className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-line-strong py-6 text-[13px] text-muted hover:border-accent hover:text-accent">
+        <button onClick={() => fileRef.current?.click()} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-line-strong py-6 text-[13px] text-muted hover:border-accent hover:text-accent">
           <FileImage size={16} /> Choose a JPEG/PNG photo
           <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={e => e.target.files?.[0] && finish(e.target.files[0], null)} />
         </button>
       )}
       {mode === 'camera' && (
-        <div className="relative overflow-hidden rounded-lg border border-line bg-black">
+        <div className="relative overflow-hidden rounded-xl border border-line bg-black">
           {camErr ? <div className="p-6 text-center text-[13px] text-hold">{camErr}</div> : <>
             <video ref={videoRef} playsInline muted className="aspect-[4/3] w-full object-cover" />
-            <div className="pointer-events-none absolute inset-6 rounded-lg border-2 border-dashed border-white/40" />
+            <div className="pointer-events-none absolute inset-6 rounded-xl border-2 border-dashed border-white/40" />
             <div className="absolute inset-x-0 bottom-3 flex justify-center"><Button variant="primary" onClick={snap}><Camera size={15} /> Capture</Button></div>
           </>}
         </div>
       )}
 
       {captured && (
-        <div className="rise grid gap-3 rounded-lg border border-line bg-surface-2 p-3 sm:grid-cols-[160px_1fr]">
+        <div className="rise grid gap-3 rounded-2xl bg-surface/70 p-3 sm:grid-cols-[160px_1fr]">
           <img src={captured.preview} alt="capture" className="aspect-[4/3] w-full rounded-md border border-line object-cover" />
           <div>
             <div className="mb-2 flex items-center gap-2"><span className="eyebrow">On-device pre-check</span><span className="text-[11px] text-muted">server re-measures</span></div>
@@ -209,7 +209,7 @@ export function QrLabel({ token, title, sub }: { token: string; title: string; s
   }
   return (
     <>
-      <div className="grid gap-2 rounded-xl border border-line bg-white p-3 text-black">
+      <div className="grid gap-2 rounded-2xl border border-line bg-white p-3 text-black">
         <div className="min-w-0">
           <div className="font-mono text-[10px] tracking-widest text-neutral-500">AUTOQ-TRACE · SIGNED</div>
           <div className="mt-0.5 font-mono text-[15px] font-semibold">{title}</div>
@@ -240,7 +240,7 @@ export function StackBar({ parts, height = 8 }: { parts: { value: number; color:
 /** One recall impact bucket (units in a physical location class). */
 export function Bucket({ label, value, tone, note }: { label: string; value: number; tone: 'reject' | 'info' | 'hold' | 'neutral'; note: string }) {
   return (
-    <div className="rounded-lg border border-line bg-surface p-3">
+    <div className="rounded-2xl border border-[var(--glass-edge)] bg-surface/80 p-3">
       <div className="eyebrow">{label}</div>
       <div className="num mt-1 text-[24px] font-medium leading-none" style={{ color: value && tone !== 'neutral' ? toneVar[tone] : undefined }}>{value}</div>
       <div className="mt-1 text-[11px] text-muted">{note}</div>

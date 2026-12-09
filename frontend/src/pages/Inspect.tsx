@@ -13,8 +13,8 @@ function VerdictPanel({ insp, unit }: { insp: Inspection; unit?: Unit }) {
   const a = insp.analysis
   return (
     <div className="rise space-y-4">
-      <div className="flex items-center gap-4 rounded-xl border p-4" style={{ borderColor: `color-mix(in srgb, ${toneVar[t]} 40%, transparent)`, background: `color-mix(in srgb, ${toneVar[t]} 8%, transparent)` }}>
-        <div className="num text-[34px] font-semibold leading-none tracking-tight" style={{ color: toneVar[t] }}>{insp.verdict}</div>
+      <div className="flex items-center gap-5 rounded-[20px] bg-surface p-6" style={{ boxShadow: `inset 0 0 0 1.5px color-mix(in srgb, ${toneVar[t]} 55%, transparent), 0 10px 30px -14px color-mix(in srgb, ${toneVar[t]} 45%, transparent)` }}>
+        <div className="display text-[56px] leading-none" style={{ color: toneVar[t] }}>{insp.verdict}</div>
         <div className="min-w-0 flex-1 text-[12.5px]">
           <div className="font-medium">{unit?.serial}</div>
           <div className="text-muted">{verdictLine(insp)}</div>
@@ -22,7 +22,7 @@ function VerdictPanel({ insp, unit }: { insp: Inspection; unit?: Unit }) {
         <div className="flex flex-col items-end gap-1">{insp.synthetic && <Honesty kind="synthetic" />}{!a.calibrated && <Honesty kind="uncalibrated" />}</div>
       </div>
       {insp.verdict === 'PASS' && !insp.passport && !!insp.issuance_blockers?.length && (
-        <div className="rounded-lg border border-hold/40 bg-hold/10 p-3">
+        <div className="rounded-xl border border-hold/40 bg-hold/10 p-3">
           <div className="eyebrow mb-1.5">Why no passport</div>
           <Reasons reasons={insp.issuance_blockers} />
         </div>
@@ -85,7 +85,7 @@ function ReviewModal({ insp, onClose }: { insp: Inspection | null; onClose: () =
       {insp && <div className="space-y-4">
         <EvidenceImage url={insp.evidence.image_url} heatmap={insp.evidence.heatmap_url} regions={insp.analysis.regions} />
         <Reasons reasons={insp.reasons} />
-        <div className="rounded-lg bg-surface-2 p-3 text-[12px] text-muted">A review never releases a unit. <b className="text-ink">Reinspect</b> sends it back for a fresh capture; <b className="text-ink">Reject</b> is terminal and revokes any passport.</div>
+        <div className="rounded-xl bg-surface-2 p-3 text-[12px] text-muted">A review never releases a unit. <b className="text-ink">Reinspect</b> sends it back for a fresh capture; <b className="text-ink">Reject</b> is terminal and revokes any passport.</div>
         <Field label="Reason (recorded in audit chain)"><Textarea value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Glare from overhead lamp; recapture with diffuser" /></Field>
         {act.error && <ErrorBox error={act.error} />}
         <div className="flex justify-end gap-2">
@@ -135,7 +135,7 @@ export default function Inspect() {
       <div className="grid gap-6 xl:grid-cols-[1fr_1fr]">
         <Card>
           <CardHeader eyebrow="1 · Identify" title="Unit under inspection" />
-          <div className="grid gap-3 p-4 sm:grid-cols-2">
+          <div className="grid gap-3 p-5 sm:grid-cols-2">
             <Field label="Lot"><Select value={lotId} onChange={e => { setLotId(e.target.value); setResult(null) }}>{lots?.items.map(l => <option key={l.id} value={l.id}>{l.lot_code} · {lines?.items.find(x => x.id === l.line_id)?.name}</option>)}</Select></Field>
             <Field label="Serial" hint={unit && <span className="flex items-center gap-1.5">current: <Status value={unit.quality_status} /></span>}>
               <Select value={unitId} onChange={e => { setUnitId(e.target.value); setResult(null) }}>
@@ -143,29 +143,29 @@ export default function Inspect() {
               </Select>
             </Field>
           </div>
-          <div className="border-t border-line p-4">
+          <div className="border-t border-line/60 p-5">
             <div className="eyebrow mb-3">2 · Capture</div>
             <ImageCapture kind="part" fixtures={PART_FIXTURES} captured={cap} onCaptured={c => { setCap(c); setResult(null) }} />
           </div>
-          <div className="flex items-center justify-between gap-3 border-t border-line p-4">
+          <div className="flex items-center justify-between gap-3 border-t border-line/60 p-5">
             <div className="text-[11.5px] text-muted">{can('operator', 'quality_engineer', 'quality_manager') ? 'Server re-runs every check; the pre-check above is advisory.' : 'Switch to an Operator or QE to record inspections.'}</div>
             <Button variant="primary" size="lg" disabled={!cap || !unitId} loading={submit.isPending}
               onClick={() => submit.mutate(undefined, { onSuccess: r => { setResult(r); setCap(null); const next = units?.items.find(u => u.quality_status === 'UNINSPECTED' && u.id !== r.unit_id); if (next) setUnitId(next.id) } })}><ScanLine size={16} /> Inspect</Button>
           </div>
-          {submit.error && <div className="px-4 pb-4"><ErrorBox error={submit.error} /></div>}
+          {submit.error && <div className="px-5 pb-4"><ErrorBox error={submit.error} /></div>}
         </Card>
 
         <div className="space-y-6">
           <Card>
             <CardHeader eyebrow="3 · Decision" title="Result" />
-            <div className="p-4">{result ? <VerdictPanel insp={result} unit={resultUnit} /> :
+            <div className="p-5">{result ? <VerdictPanel insp={result} unit={resultUnit} /> :
               <div className="grid place-items-center gap-2 py-16 text-center text-muted"><Stamp size={22} /><div className="text-[13px]">Verdict appears here. Rules: gate fail or uncalibrated → HOLD · score ≥ reject → REJECT · score ≥ hold → HOLD · else PASS.</div></div>}</div>
           </Card>
           <Card>
             <CardHeader eyebrow="Quality engineer" title={`HOLD review queue (${holds.length})`} />
-            {holds.length === 0 ? <div className="p-4 text-[13px] text-muted">Nothing waiting.</div> :
+            {holds.length === 0 ? <div className="p-5 text-[13px] text-muted">Nothing waiting.</div> :
               <ul className="divide-y divide-line">{holds.map(i => (
-                <li key={i.id} className="flex items-center gap-3 px-4 py-2.5">
+                <li key={i.id} className="flex items-center gap-3 px-5 py-2.5">
                   <Mono>{all?.items.find(u => u.id === i.unit_id)?.serial}</Mono>
                   <span className="min-w-0 flex-1 truncate text-[12px] text-muted">{i.reasons.map(r => r.code).join(' · ')}</span>
                   <span className="text-[11px] text-muted">{ago(i.created_at)}</span>
@@ -176,7 +176,7 @@ export default function Inspect() {
           <Card>
             <CardHeader eyebrow="Log" title="Recent inspections" right={<Link to="/spc" className="text-[12px] text-accent hover:underline">Drift monitor →</Link>} />
             <ul className="max-h-72 divide-y divide-line overflow-y-auto">{recent?.items.slice(0, 15).map(i => (
-              <li key={i.id} className="flex items-center gap-3 px-4 py-2 text-[12.5px]">
+              <li key={i.id} className="flex items-center gap-3 px-5 py-2 text-[12.5px]">
                 <span className={cx('size-2 rounded-full')} style={{ background: toneVar[toneOf(i.verdict)] }} />
                 <Link to={`/units/${i.unit_id}`} className="hover:text-accent"><Mono>{all?.items.find(u => u.id === i.unit_id)?.serial}</Mono></Link>
                 <Mono className="text-muted">{fmtScore(i.analysis.score)}</Mono>

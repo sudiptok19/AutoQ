@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom'
-import { Activity, ArrowRight, PackageX, ShieldAlert, Truck, CheckCircle2 } from 'lucide-react'
+import { Activity, PackageX, PauseCircle, ShieldAlert, Truck, CheckCircle2 } from 'lucide-react'
 import { useGet } from '../api/hooks'
 import type { Containment, DashboardSummary, Heat, Lot, Shipment, FourMEvent } from '../api/types'
-import { Card, CardHeader, Empty, PageHeader, Pill, Stat, Status, ago, Mono, Dot } from '../components/ui'
+import { Card, CardHeader, Empty, Honesty, PageHeader, Pill, Stat, Status, ago, Mono, Dot, cx } from '../components/ui'
+import { FactoryTwin } from '../components/FactoryTwin'
 import { StackBar } from '../components/domain'
 
 export default function Overview() {
@@ -25,32 +26,50 @@ export default function Overview() {
 
   return (
     <div>
-      <PageHeader eyebrow="Plant overview · Line 1 & Line 2" title="Quality & dispatch integrity"
+      <PageHeader title="Control room"
         description="Live state of every serialized unit from material heat to consignee. Every number below is computed from recorded events." />
 
-      {/* Flow strip */}
-      <Card className="mb-6 overflow-hidden">
-        <div className="grid grid-cols-2 md:grid-cols-5">
-          {stages.map((st, i) => (
-            <Link key={st.label} to={st.to} className="group relative border-b border-r border-line p-4 last:border-r-0 hover:bg-surface-2 md:border-b-0">
-              <div className="flex items-center gap-2"><span className="num text-[10.5px] text-accent">{String(i + 1).padStart(2, '0')}</span><span className="eyebrow">{st.label}</span></div>
-              <div className="num mt-2 text-[30px] font-medium leading-none tracking-tight">{st.value}</div>
-              <div className="mt-1.5 text-[11.5px] text-muted">{st.hint}</div>
-              {i < stages.length - 1 && <ArrowRight size={14} className="absolute right-3 top-4 hidden text-line-strong group-hover:text-accent md:block" />}
-            </Link>
-          ))}
-        </div>
-      </Card>
+      <div className="mb-6 grid gap-5 xl:grid-cols-[1.4fr_1fr]">
+        <Card className="flex flex-col overflow-hidden p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div><div className="eyebrow">Factory twin · Line 1 &amp; Line 2</div><div className="mt-0.5 text-[16px] font-medium tracking-tight">Heat → Machining → Inspection → Packing → Dock</div></div>
+            <Honesty kind="synthetic">ILLUSTRATIVE</Honesty>
+          </div>
+          <FactoryTwin className="mx-auto mt-2 max-w-[720px]" hotspots={[
+            { station: 'heat', label: <>{heats?.items.length ?? '—'} heats · {heats?.items.filter(h => h.held).length ?? 0} held</>, tone: heats?.items.some(h => h.held) ? 'reject' : 'accent', dy: -6 },
+            { station: 'inspection', label: <>PASS {u?.PASS ?? '—'} · HOLD {u?.HOLD ?? '—'}</>, tone: u?.HOLD ? 'hold' : 'pass', dy: -10 },
+            { station: 'packing', label: <>{s?.dispatch_eligible_units ?? '—'} dispatch-eligible</>, tone: s?.held_packages ? 'hold' : 'pass', side: 'left', dy: 52 },
+            { station: 'dock', label: <>{s?.open_shipments ?? '—'} open shipment{s?.open_shipments === 1 ? '' : 's'}</>, tone: 'info', dy: -14 },
+          ]} />
+          <div className="mt-auto grid grid-cols-2 gap-2 pt-3 sm:grid-cols-5">
+            {stages.map((st, i) => (
+              <Link key={st.label} to={st.to} className="group rounded-2xl bg-surface/70 px-3 py-2.5 transition-colors duration-[120ms] hover:bg-surface">
+                <div className="flex items-center gap-1.5"><span className="num text-[10px] text-accent">{String(i + 1).padStart(2, '0')}</span><span className="truncate text-[11.5px] text-muted">{st.label}</span></div>
+                <div className="display mt-1 text-[24px] leading-none tabular-nums">{st.value}</div>
+                <div className="mt-1 truncate text-[10.5px] text-muted">{st.hint}</div>
+              </Link>
+            ))}
+          </div>
+        </Card>
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Active 4M containments" value={s?.active_containments ?? '—'} tone={s?.active_containments ? 'hold' : 'pass'} icon={<ShieldAlert size={15} />} sub={s?.active_containments ? 'release blocked on affected units' : 'no open change points'} />
-        <Stat label="Held / seal-review packages" value={s?.held_packages ?? '—'} tone={s?.held_packages ? 'reject' : 'neutral'} icon={<PackageX size={15} />} sub="cannot pass the dispatch gate" />
-        <Stat label="First-pass yield" value={s?.first_pass_yield != null ? `${Math.round(s.first_pass_yield * 100)}%` : '—'} icon={<CheckCircle2 size={15} />} sub="PASS ÷ inspections recorded" />
-        <Stat label="Drift alerts" value={s?.open_alerts ?? '—'} tone={s?.open_alerts ? 'hold' : 'neutral'} icon={<Activity size={15} />} sub="CUSUM on anomaly scores" />
+        <div className="grid content-start gap-5 sm:grid-cols-2">
+          <Stat label="First-pass yield" value={s?.first_pass_yield != null ? <>{Math.round(s.first_pass_yield * 100)}<span className="text-[20px] text-muted">%</span></> : '—'} tone="accent" icon={<CheckCircle2 size={15} />} sub="PASS ÷ inspections recorded" />
+          <Stat label="Units on HOLD" value={u?.HOLD ?? '—'} tone={u?.HOLD ? 'hold' : 'neutral'} icon={<PauseCircle size={15} />} sub="awaiting quality-engineer review" />
+          <Stat label="Held / seal-review packages" value={s?.held_packages ?? '—'} tone={s?.held_packages ? 'reject' : 'neutral'} icon={<PackageX size={15} />} sub="cannot pass the dispatch gate" />
+          <Stat label="Active 4M containments" value={s?.active_containments ?? '—'} tone={s?.active_containments ? 'hold' : 'pass'} icon={<ShieldAlert size={15} />} sub={s?.active_containments ? 'release blocked on affected units' : 'no open change points'} />
+          <Card className="p-5 sm:col-span-2">
+            <div className="flex items-center justify-between"><span className="eyebrow">Drift monitor</span><Activity size={15} className="text-muted" /></div>
+            <div className="mt-2 flex items-end justify-between gap-3">
+              <div><span className={cx('display text-[40px] leading-none tabular-nums', s?.open_alerts ? 'text-hold' : '')}>{s?.open_alerts ?? '—'}</span><span className="ml-2 text-[12.5px] text-muted">open drift alert{s?.open_alerts === 1 ? '' : 's'}</span></div>
+              <Link to="/spc" className="text-[12px] text-accent hover:underline">Open monitor →</Link>
+            </div>
+            <div className="mt-2 flex items-center gap-2 text-[11.5px] text-muted">CUSUM on anomaly scores <Honesty kind="not-probability" /></div>
+          </Card>
+        </div>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
-        <div className="space-y-6">
+      <div className="grid gap-5 xl:grid-cols-[1.4fr_1fr]">
+        <div className="space-y-5">
           <Card>
             <CardHeader eyebrow="Dispatch gate" title="Recent load decisions" right={<Link to="/dispatch" className="text-[12px] text-accent hover:underline">Open dock →</Link>} />
             {!s?.recent_scans.length ? <Empty icon={<Truck size={20} />} title="No scans yet">Scan a sealed package at Dock 3 to see the gate decide.</Empty> :
@@ -83,7 +102,7 @@ export default function Overview() {
           </Card>
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-5">
           <Card>
             <CardHeader eyebrow="Change points" title="4M containment" right={<Link to="/containment" className="text-[12px] text-accent hover:underline">Manage →</Link>} />
             {!active.length ? <Empty icon={<ShieldAlert size={20} />} title="No active containment">Log a Man / Machine / Material / Method change to trigger deterministic containment.</Empty> :

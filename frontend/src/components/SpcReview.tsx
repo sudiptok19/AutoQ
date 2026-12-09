@@ -50,7 +50,7 @@ export function SpcReviewPanel({ r }: { r: SpcReviewView }) {
         title={<span className="flex items-center gap-2"><ShieldAlert size={15} /> Scope for {r.target_serial ?? r.target_inspection_id}</span>}
         right={<span className="flex items-center gap-2"><Pill tone={m.tone}>{human(r.recommendation_status)}</Pill><Status value={r.status} /></span>} />
       <div className="space-y-4 p-4 text-[12.5px]">
-        <div className="rounded-lg bg-surface-2 px-3 py-2 text-ink-2">{m.text} <span className="text-muted">A contributing observation confirms a measurement, not a defect or its cause.</span></div>
+        <div className="rounded-xl bg-surface-2 px-3 py-2 text-ink-2">{m.text} <span className="text-muted">A contributing observation confirms a measurement, not a defect or its cause.</span></div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-muted">
           <span>Investigation <b className="text-ink">{human(r.investigation_status)}</b></span>
           <span>{r.read_context.events_read} inspections read</span><span>{r.read_context.lots_read.length} lots · {r.read_context.units_read} units in genealogy</span>
@@ -70,7 +70,7 @@ export function SpcReviewPanel({ r }: { r: SpcReviewView }) {
         )}
         {rec.proposed_lots.length > 0 && (
           <div><div className="eyebrow mb-1">Proposed lot reviews</div>
-            <ul className="divide-y divide-line rounded-lg border border-line">{rec.proposed_lots.map(l => (
+            <ul className="divide-y divide-line rounded-xl border border-line">{rec.proposed_lots.map(l => (
               <li key={l.lot_id} className="flex flex-wrap items-center gap-2 px-3 py-2">
                 {r.status === 'PROPOSED' && can('quality_manager') && <input type="checkbox" checked={picked.includes(l.lot_id)} aria-label={`approve ${code(l.lot_id)}`}
                   onChange={e => setPicked(p => e.target.checked ? [...p, l.lot_id] : p.filter(x => x !== l.lot_id))} />}
@@ -94,7 +94,7 @@ export function SpcReviewPanel({ r }: { r: SpcReviewView }) {
         <div className="text-[11px] text-muted">Limitations: {rec.limitations.map(human).join(' · ')}. {r.read_context.note}</div>
 
         {r.status === 'PROPOSED' ? (
-          <div className="space-y-2 border-t border-line pt-3">
+          <div className="space-y-2 border-t border-line/60 pt-3">
             <Field label="Decision reason (audit)"><Textarea value={reason} onChange={e => setReason(e.target.value)} className="min-h-14" placeholder="e.g. Wear trend confirmed on the OP-20 insert; review the whole lot" /></Field>
             {(decide.error || quarantine.error) && <ErrorBox error={decide.error || quarantine.error} />}
             <div className="flex flex-wrap gap-2">
@@ -105,7 +105,7 @@ export function SpcReviewPanel({ r }: { r: SpcReviewView }) {
             {!can('quality_manager') && <div className="text-[11px] text-muted">The containment decision is a quality manager's.</div>}
           </div>
         ) : (
-          <div className="border-t border-line pt-3 text-ink-2">{r.status === 'APPROVED' ? 'Approved' : 'Rejected'} by {r.decided_by} · {fmtDateTime(r.decided_at)} — “{r.decision_reason}”
+          <div className="border-t border-line/60 pt-3 text-ink-2">{r.status === 'APPROVED' ? 'Approved' : 'Rejected'} by {r.decided_by} · {fmtDateTime(r.decided_at)} — “{r.decision_reason}”
             {quarantine.error && <div className="mt-2"><ErrorBox error={quarantine.error} /></div>}</div>
         )}
       </div>

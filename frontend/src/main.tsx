@@ -8,6 +8,8 @@ import { AppShell } from './layout/AppShell'
 import { Spinner } from './components/ui'
 import Login from './pages/Login'
 
+try { document.documentElement.dataset.theme = localStorage.getItem('autoq-theme') || 'light' } catch { document.documentElement.dataset.theme = 'light' }
+
 const Overview = lazy(() => import('./pages/Overview'))
 const Lots = lazy(() => import('./pages/Lots'))
 const Inspect = lazy(() => import('./pages/Inspect'))

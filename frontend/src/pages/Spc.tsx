@@ -11,7 +11,7 @@ const axis = { fontSize: 10.5, fill: 'var(--muted)', fontFamily: 'IBM Plex Mono'
 function Tip({ active, payload }: any) {
   if (!active || !payload?.length) return null
   const p = payload[0].payload
-  return <div className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11.5px] shadow-lg"><div className="num">#{p.i} · score {p.score}</div><div className="num text-muted">z {p.z} · CUSUM {p.cusum}</div>{p.synthetic && <div className="text-muted">synthetic</div>}</div>
+  return <div className="rounded-2xl border border-[var(--glass-edge)] bg-surface/80 px-2.5 py-1.5 text-[11.5px] shadow-lg"><div className="num">#{p.i} · score {p.score}</div><div className="num text-muted">z {p.z} · CUSUM {p.cusum}</div>{p.synthetic && <div className="text-muted">synthetic</div>}</div>
 }
 
 const fmt3 = (n: number | null | undefined) => (n == null ? '—' : Number(n).toFixed(3))
@@ -43,20 +43,20 @@ export default function Spc() {
         actions={line && <Segmented value={line} onChange={setLine} options={(lines?.items ?? []).map(l => ({ value: l.id, label: l.name }))} />} />
       <div className="mb-6 grid gap-3 md:grid-cols-4">
         {[['Baseline', b ? <Status value={b.status} /> : '—', `first ${b?.n ?? 0} points, frozen`], ['Mean / σ', b ? `${fmt3(b.mean)} / ${fmt3(b.std)}` : '—', 'method gd-0.3 only'], ['Rule', s ? `CUSUM k=${s.rule.k_sigma}σ h=${s.rule.h_sigma}σ` : '—', 'upper, resets on version change'], ['Data', `${pts.length} points`, `${synth} synthetic`]].map(([k, v, sub]) => (
-          <Card key={String(k)} className="p-4"><div className="eyebrow">{k}</div><div className="num mt-1.5 text-[15px]">{v}</div><div className="mt-1 text-[11px] text-muted">{sub}</div></Card>
+          <Card key={String(k)} className="p-5"><div className="eyebrow">{k}</div><div className="num mt-1.5 text-[15px]">{v}</div><div className="mt-1 text-[11px] text-muted">{sub}</div></Card>
         ))}
       </div>
       {alert && (
         <Card className="mb-6 border-hold/50">
-          <div className="flex flex-wrap items-center gap-3 p-4">
+          <div className="flex flex-wrap items-center gap-3 p-5">
             <Status value="WARN" pulse /><div className="min-w-0 flex-1 text-[13px]">{alert.message}<div className="text-[11.5px] text-muted">Triggered at point #{alertAt}. All those parts still passed individually.</div></div>
             {API_MODE === 'live' && alert.inspection_id && !reviews?.items.some(r => r.alert_id === alert.id) &&
               <Button size="sm" variant="primary" disabled={!can('quality_engineer', 'quality_manager')} loading={investigate.isPending}
                 onClick={() => investigate.mutate(undefined, { onSuccess: r => setOpenReview(r.id) })}>Investigate scope</Button>}
             {alertOpen ? <Button size="sm" disabled={!can('quality_engineer', 'quality_manager')} onClick={() => ack.mutate(alert.id)}>Acknowledge</Button> : <span className="text-[12px] text-muted">acknowledged</span>}
           </div>
-          {investigate.error && <div className="px-4 pb-4"><ErrorBox error={investigate.error} /></div>}
-          {API_MODE === 'mock' && <div className="px-4 pb-3 text-[11.5px] text-muted">Containment scope reviews run on the live backend.</div>}
+          {investigate.error && <div className="px-5 pb-4"><ErrorBox error={investigate.error} /></div>}
+          {API_MODE === 'mock' && <div className="px-5 pb-3 text-[11.5px] text-muted">Containment scope reviews run on the live backend.</div>}
         </Card>
       )}
       {shown && <SpcReviewPanel key={shown.id} r={shown} />}

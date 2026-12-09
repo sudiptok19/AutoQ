@@ -30,7 +30,7 @@ function LogEventModal({ open, onClose }: { open: boolean; onClose: () => void }
       <div className="space-y-4">
         <div className="grid grid-cols-4 gap-2">
           {(Object.keys(CAT) as FourMCategory[]).map(k => (
-            <button key={k} onClick={() => { setCat(k); setDesc(CAT[k].example) }} className={cx('flex flex-col items-center gap-1.5 rounded-lg border py-3 text-[12.5px] transition', cat === k ? 'border-accent bg-accent-soft text-accent' : 'border-line text-ink-2 hover:border-line-strong')}>
+            <button key={k} onClick={() => { setCat(k); setDesc(CAT[k].example) }} className={cx('flex flex-col items-center gap-1.5 rounded-xl border py-3 text-[12.5px] transition', cat === k ? 'border-accent bg-accent-soft text-accent' : 'border-line text-ink-2 hover:border-line-strong')}>
               {CAT[k].icon}{CAT[k].label}
             </button>
           ))}
@@ -41,7 +41,7 @@ function LogEventModal({ open, onClose }: { open: boolean; onClose: () => void }
         </div>
         <Field label="What changed"><Textarea value={desc} onChange={e => setDesc(e.target.value)} /></Field>
         <Field label="Reason"><Textarea value={reason} onChange={e => setReason(e.target.value)} className="min-h-14" /></Field>
-        {c && <div className="rounded-lg border border-line bg-surface-2 p-3 text-[12px]">
+        {c && <div className="rounded-2xl bg-surface/70 p-3 text-[12px]">
           <div className="eyebrow mb-1.5">Policy that will apply (configurable, provisional defaults)</div>
           <ul className="space-y-1 text-ink-2">
             <li>• Hold unshipped units on this line created in the last <b>{c.lookback_minutes} min</b>, plus all new units until cleared</li>
@@ -70,8 +70,8 @@ function ContainmentCard({ c, ev, units, lines }: { c: Containment; ev?: FourMEv
   const draft = useAct(() => api.post<{ id: string }>('/reports/8d', { source: { type: 'FOUR_M', id: c.event_id } }))
   return (
     <Card className={cx(active && 'border-hold/40')}>
-      <div className="flex flex-wrap items-start gap-3 border-b border-line px-4 py-3">
-        <span className={cx('grid size-9 place-items-center rounded-lg', active ? 'bg-hold/12 text-hold' : 'bg-pass/12 text-pass')}>{ev ? CAT[ev.category].icon : <ShieldAlert size={16} />}</span>
+      <div className="flex flex-wrap items-start gap-3 border-b border-line/60 px-5 py-3">
+        <span className={cx('grid size-9 place-items-center rounded-xl', active ? 'bg-hold/12 text-hold' : 'bg-pass/12 text-pass')}>{ev ? CAT[ev.category].icon : <ShieldAlert size={16} />}</span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2"><Mono className="font-semibold">{ev?.code}</Mono><Pill tone={active ? 'hold' : 'pass'}>{active ? <><Dot tone="hold" pulse /> CONTAINMENT ACTIVE</> : 'CLEARED'}</Pill><Pill>{ev?.planned ? 'PLANNED' : 'UNPLANNED'} · {ev?.category}</Pill><span className="text-[11.5px] text-muted">{lines.find(l => l.id === c.line_id)?.name}</span></div>
           <div className="mt-1 text-[13px]">{ev?.description}</div>
@@ -79,9 +79,9 @@ function ContainmentCard({ c, ev, units, lines }: { c: Containment; ev?: FourMEv
         </div>
         {can('quality_engineer', 'quality_manager') && <Button size="sm" loading={draft.isPending} onClick={() => draft.mutate(undefined, { onSuccess: r => nav(`/reports/${r.id}`) })}><FileText size={13} /> Draft 8D</Button>}
       </div>
-      {draft.error && <div className="px-4 pt-3"><ErrorBox error={draft.error} /></div>}
+      {draft.error && <div className="px-5 pt-3"><ErrorBox error={draft.error} /></div>}
       <div className="grid gap-px bg-line md:grid-cols-3">
-        <div className="bg-surface p-4">
+        <div className="bg-surface p-5">
           <div className="eyebrow mb-2">Obligations</div>
           {c.obligations.map(o => (
             <div key={o.type} className="mb-3">
@@ -91,7 +91,7 @@ function ContainmentCard({ c, ev, units, lines }: { c: Containment; ev?: FourMEv
           ))}
           {active && <Link to="/inspect" className="text-[12px] text-accent hover:underline">Go to inspection station →</Link>}
         </div>
-        <div className="bg-surface p-4">
+        <div className="bg-surface p-5">
           <div className="eyebrow mb-2">Held inventory · {affected.length} units</div>
           <div className="flex max-h-40 flex-wrap gap-1 overflow-y-auto">
             {affected.map(u => {
@@ -101,7 +101,7 @@ function ContainmentCard({ c, ev, units, lines }: { c: Containment; ev?: FourMEv
           </div>
           <div className="mt-2 text-[11px] text-muted">Window: units created ≥ {c.rule.lookback_minutes} min before the event, not yet shipped. Shipped stock is unaffected — use recall for that.</div>
         </div>
-        <div className="bg-surface p-4">
+        <div className="bg-surface p-5">
           <div className="eyebrow mb-2">Controlled resumption</div>
           {active ? <>
             <Textarea value={reason} onChange={e => setReason(e.target.value)} placeholder="Clearance rationale (QM)…" className="min-h-14 text-[12.5px]" />
