@@ -34,11 +34,11 @@ function ResultCard({ r, onDismiss }: { r: Shown; onDismiss: () => void }) {
   const title = { ACCEPTED: 'LOAD ACCEPTED', BLOCKED: 'LOAD BLOCKED', PROVISIONAL_ACCEPT: 'PROVISIONAL · LOAD', LOCAL_BLOCK: 'DO NOT LOAD' }[r.decision] ?? r.decision
   const [open, setOpen] = useState(false)
   return (
-    <div className="rise overflow-hidden rounded-2xl border" style={{ borderColor: `color-mix(in srgb, ${tone} 45%, transparent)`, background: `color-mix(in srgb, ${tone} 10%, var(--surface))` }}>
+    <div className="rise overflow-hidden rounded-[22px] bg-surface" style={{ boxShadow: `inset 0 0 0 1.5px color-mix(in srgb, ${tone} 65%, transparent), 0 12px 30px -14px color-mix(in srgb, ${tone} 50%, transparent)` }}>
       <button onClick={onDismiss} className="flex w-full items-center gap-3 p-4 text-left">
         {r.decision === 'ACCEPTED' ? <CheckCircle2 size={34} style={{ color: tone }} /> : r.decision === 'PROVISIONAL_ACCEPT' ? <Hourglass size={34} style={{ color: tone }} /> : <XOctagon size={34} style={{ color: tone }} />}
         <div className="min-w-0 flex-1">
-          <div className="num text-[22px] font-semibold leading-none tracking-tight" style={{ color: tone }}>{title}</div>
+          <div className="display text-[30px] leading-none" style={{ color: tone }}>{title}</div>
           <div className="mt-1 truncate text-[12.5px] text-ink-2"><Mono>{r.label ?? 'unidentified'}</Mono> · {fmtTime(r.at)} {r.replay && '· replay'}</div>
         </div>
         <span className="text-[11px] text-muted">tap to scan next</span>
@@ -232,9 +232,9 @@ export default function Scanner() {
     : <Pill tone="prov"><WifiOff size={11} /> OFFLINE{net.forced ? ' · SIMULATED' : ''}</Pill>
 
   return (
-    <div className="mx-auto flex min-h-full max-w-md flex-col bg-bg sm:border-x sm:border-line">
-      <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-surface/90 px-4 py-3 backdrop-blur">
-        <Link to="/" aria-label="Control room" className="text-muted"><ArrowLeft size={18} /></Link>
+    <div className="mx-auto flex min-h-full max-w-md flex-col">
+      <header className="glass sticky top-2 z-20 mx-3 mt-2 flex items-center gap-2 rounded-[22px] px-3 py-2.5">
+        <Link to="/" aria-label="Control room" className="grid size-11 place-items-center rounded-full text-muted hover:bg-surface"><ArrowLeft size={18} /></Link>
         <Brand compact />
         <div className="min-w-0 flex-1 leading-tight"><div className="truncate text-[13.5px] font-semibold">{ship?.code ?? snap?.shipment_code ?? 'Dock scanner'}</div><div className="truncate text-[11px] text-muted">{ship ? `${ship.dock} · ${ship.vehicle_no}` : user.display_name}</div></div>
         {netPill}
@@ -242,29 +242,29 @@ export default function Scanner() {
       </header>
 
       {(conflicts.length > 0 || (!net.online && snapLeftMin !== null && snapLeftMin < 30)) && (
-        <div className="space-y-1 border-b border-line bg-surface px-4 py-2 text-[12px]">
+        <div className="glass mx-3 mt-2 space-y-1 rounded-2xl px-4 py-2.5 text-[12px]">
           {conflicts.length > 0 && <button onClick={() => setTab('queue')} className="flex items-center gap-1.5 text-reject"><CircleAlert size={13} /> {conflicts.length} conflict(s) — physical action required</button>}
           {!net.online && snapLeftMin !== null && snapLeftMin < 30 && <div className="flex items-center gap-1.5 text-hold"><Hourglass size={13} /> Snapshot {snapLeftMin > 0 ? `expires in ${Math.round(snapLeftMin)} min` : 'expired — all scans will block'}</div>}
         </div>
       )}
 
-      <main className="flex-1 space-y-4 p-4 pb-28">
+      <main className="flex-1 space-y-4 p-4 pb-32">
         {msg && <div className={cx('rise rounded-xl border px-3 py-2 text-[12.5px]', msg.tone === 'ok' ? 'border-pass/40 text-pass' : 'border-reject/40 text-reject')}>{msg.text}</div>}
 
         {tab === 'scan' && <>
-          {!shipId && <div className="rounded-xl border border-line bg-surface p-4 text-[13px] text-muted">Pick a shipment in <button className="text-accent" onClick={() => setTab('setup')}>Setup</button>.</div>}
+          {!shipId && <div className="glass rounded-[20px] p-4 text-[13px] text-muted">Pick a shipment in <button className="text-accent" onClick={() => setTab('setup')}>Setup</button>.</div>}
           {shipId && <>
             <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl border border-line bg-surface py-2"><div className="num text-[18px]">{ship ? `${ship.loaded_units}/${ship.expected_units}` : '—'}</div><div className="text-[10.5px] text-muted">server-confirmed</div></div>
-              <div className="rounded-xl border border-line bg-surface py-2"><div className="num text-[18px] text-prov">{provisional.reduce((n, q) => n + q.units, 0)}</div><div className="text-[10.5px] text-muted">provisional units</div></div>
-              <div className="rounded-xl border border-line bg-surface py-2"><div className="num text-[18px]">{pending.length}</div><div className="text-[10.5px] text-muted">unsynced events</div></div>
+              <div className="glass rounded-[20px] py-3"><div className="display text-[24px] leading-tight tabular-nums">{ship ? `${ship.loaded_units}/${ship.expected_units}` : '—'}</div><div className="text-[10.5px] text-muted">server-confirmed</div></div>
+              <div className="glass rounded-[20px] py-3"><div className="display text-[24px] leading-tight tabular-nums text-prov">{provisional.reduce((n, q) => n + q.units, 0)}</div><div className="text-[10.5px] text-muted">provisional units</div></div>
+              <div className="glass rounded-[20px] py-3"><div className="display text-[24px] leading-tight tabular-nums">{pending.length}</div><div className="text-[10.5px] text-muted">unsynced events</div></div>
             </div>
             {shown ? <ResultCard r={shown} onDismiss={() => setShown(null)} /> : <QrCamera onDecode={onDecode} paused={!!busy} />}
             {!net.online && !snap && <div className="rounded-xl border border-hold/40 px-3 py-2 text-[12.5px] text-hold">Offline without a snapshot: nothing can be verified on this device.</div>}
-            <div className="rounded-xl border border-line bg-surface">
-              <div className="flex items-center justify-between border-b border-line px-3 py-2"><span className="eyebrow">No label handy?</span><Honesty kind="synthetic">SIMULATED SCAN</Honesty></div>
-              <div className="flex flex-wrap gap-1.5 p-3">
-                {(snap?.demo_labels ?? []).map(l => <button key={l.id} disabled={!!busy} onClick={() => { setShown(null); handle(l.token) }} className="rounded-lg border border-line px-2.5 py-1.5 font-mono text-[12px] hover:border-accent disabled:opacity-40">{l.label}</button>)}
+            <div className="glass rounded-[20px]">
+              <div className="flex items-center justify-between px-4 pb-1 pt-3"><span className="eyebrow">No label handy?</span><Honesty kind="synthetic">SIMULATED SCAN</Honesty></div>
+              <div className="flex flex-wrap gap-1.5 p-4 pt-2">
+                {(snap?.demo_labels ?? []).map(l => <button key={l.id} disabled={!!busy} onClick={() => { setShown(null); handle(l.token) }} className="min-h-11 rounded-full border border-line bg-surface/80 px-3.5 py-2 font-mono text-[12px] hover:border-accent disabled:opacity-40">{l.label}</button>)}
                 {!snap && <span className="text-[12px] text-muted">Prepare offline mode in Setup to cache demo labels — or point the camera at a package QR shown in the control room.</span>}
               </div>
             </div>
@@ -275,7 +275,7 @@ export default function Scanner() {
           <div className="flex items-center gap-2">
             <Button variant="primary" className="flex-1" disabled={!net.online || !pending.length} loading={busy === 'sync'} onClick={sync}><RefreshCw size={14} /> Sync {pending.length} event(s)</Button>
           </div>
-          <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-[12px]">
+          <div className="flex items-center gap-2 glass rounded-[20px] px-3 py-2 text-[12px]">
             <Link2 size={13} className={chain.ok ? 'text-pass' : 'text-reject'} />
             {chain.ok ? <>Device chain intact · {queue.length} events · head <Mono>{chain.head.slice(0, 10)}…</Mono></> : <span className="text-reject">Local chain broken at seq {chain.broken_at}</span>}
           </div>
@@ -283,7 +283,7 @@ export default function Scanner() {
             {queue.map(q => {
               const conflict = q.status === 'CONFLICT'
               return (
-                <li key={q.client_event_id} className={cx('rounded-xl border bg-surface p-3', conflict ? 'border-reject/50' : 'border-line')}>
+                <li key={q.client_event_id} className={cx('glass rounded-[20px] p-4', conflict && 'ring-1 ring-reject/50')}>
                   <div className="flex items-center gap-2">
                     <span className="num w-8 text-[11px] text-muted">#{q.seq}</span>
                     <Mono className="font-semibold">{q.package_label ?? '?'}</Mono>
@@ -303,8 +303,8 @@ export default function Scanner() {
         </>}
 
         {tab === 'setup' && <>
-          <section className="rounded-xl border border-line bg-surface">
-            <div className="border-b border-line px-3 py-2 eyebrow">Shipment</div>
+          <section className="glass rounded-[20px]">
+            <div className="px-4 pb-1 pt-3 eyebrow">Shipment</div>
             <div className="space-y-1 p-2">
               {(ships ?? []).filter(s => s.status === 'OPEN').map(s => (
                 <button key={s.id} onClick={() => setShipId(s.id)} className={cx('flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left', s.id === shipId ? 'bg-accent-soft' : 'hover:bg-surface-2')}>
@@ -315,9 +315,9 @@ export default function Scanner() {
             </div>
           </section>
 
-          <section className="rounded-xl border border-line bg-surface">
-            <div className="flex items-center justify-between border-b border-line px-3 py-2"><span className="eyebrow">Offline readiness</span>{snap && <ShieldCheck size={14} className="text-pass" />}</div>
-            <div className="space-y-3 p-3 text-[12.5px]">
+          <section className="glass rounded-[20px]">
+            <div className="flex items-center justify-between px-4 pb-1 pt-3"><span className="eyebrow">Offline readiness</span>{snap && <ShieldCheck size={14} className="text-pass" />}</div>
+            <div className="space-y-3 p-4 pt-2 text-[12.5px]">
               {snap ? (
                 <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5">
                   <dt className="text-muted">Snapshot</dt><dd><Mono>{snap.payload.id}</Mono></dd>
@@ -339,7 +339,7 @@ export default function Scanner() {
             </div>
           </section>
 
-          <section className="rounded-xl border border-line bg-surface p-3">
+          <section className="glass rounded-[20px] p-4">
             <label className="flex items-center gap-3">
               <input type="checkbox" checked={net.forced} onChange={e => net.setForced(e.target.checked)} className="size-5 accent-[var(--prov)]" />
               <span className="flex-1"><span className="block text-[13px] font-medium">Simulate network loss</span><span className="block text-[11.5px] text-muted">{API_MODE === 'mock' ? 'Mock mode: the backend runs in this browser, so connectivity loss is simulated with this switch.' : 'Stops all API calls from the scanner, as if the dock had no signal.'}</span></span>
@@ -347,7 +347,7 @@ export default function Scanner() {
             {!net.real && <div className="mt-2 text-[11.5px] text-hold">The device itself reports no network.</div>}
           </section>
 
-          <section className="rounded-xl border border-line bg-surface p-3 text-[12px]">
+          <section className="glass rounded-[20px] p-4 text-[12px]">
             <div className="eyebrow mb-2">Device</div>
             <dl className="grid grid-cols-2 gap-y-1">
               <dt className="text-muted">Device id</dt><dd><Mono>{dev?.device_id}</Mono></dd>
@@ -360,9 +360,9 @@ export default function Scanner() {
         </>}
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-20 mx-auto grid max-w-md grid-cols-3 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:border-x">
+      <nav className="glass glass-strong fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-20 mx-auto grid max-w-[calc(28rem-24px)] grid-cols-3 gap-1 rounded-[22px] p-1.5">
         {([['scan', 'Scan', <QrCode size={20} />], ['queue', 'Queue', <ListOrdered size={20} />], ['setup', 'Setup', <Settings2 size={20} />]] as const).map(([k, label, icon]) => (
-          <button key={k} onClick={() => setTab(k)} className={cx('relative flex flex-col items-center gap-0.5 py-2.5 text-[11px]', tab === k ? 'text-accent' : 'text-muted')}>
+          <button key={k} onClick={() => setTab(k)} className={cx('relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-2xl py-2 text-[11px] font-medium transition-colors duration-[120ms]', tab === k ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink')}>
             {icon}{label}
             {k === 'queue' && pending.length > 0 && <span className="num absolute right-[30%] top-1.5 rounded-full bg-prov px-1.5 text-[10px] text-white">{pending.length}</span>}
           </button>

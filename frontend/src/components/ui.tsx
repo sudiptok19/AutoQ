@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import { type ButtonHTMLAttributes, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { X, Loader2, FlaskConical, Info } from 'lucide-react'
 
 export const cx = clsx
@@ -28,8 +29,8 @@ export function Dot({ tone, pulse }: { tone: Tone; pulse?: boolean }) {
 
 export function Pill({ tone = 'neutral', children, className, title }: { tone?: Tone; children: ReactNode; className?: string; title?: string }) {
   return (
-    <span title={title} className={cx('inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-medium leading-4', toneText[tone], className)}
-      style={{ borderColor: `color-mix(in srgb, ${toneVar[tone]} 35%, transparent)`, background: `color-mix(in srgb, ${toneVar[tone]} 10%, transparent)` }}>
+    <span title={title} className={cx('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium leading-4', toneText[tone], className)}
+      style={{ borderColor: `color-mix(in srgb, ${toneVar[tone]} 28%, transparent)`, background: `color-mix(in srgb, ${toneVar[tone]} 9%, var(--glass-strong))` }}>
       {children}
     </span>
   )
@@ -51,7 +52,7 @@ export function Honesty({ kind, children }: { kind: 'synthetic' | 'uncalibrated'
     'not-probability': { label: 'RAW SCORE', tip: 'Method-specific anomaly score in [0,1]. Not a probability of defect.' },
   }[kind]
   return (
-    <span title={map.tip} className="inline-flex items-center gap-1 rounded border border-dashed border-line-strong px-1.5 py-px font-mono text-[10px] tracking-wider text-muted">
+    <span title={map.tip} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2/80 px-2 py-px font-mono text-[10px] tracking-wider text-muted">
       {kind === 'synthetic' || kind === 'mock' ? <FlaskConical size={10} /> : <Info size={10} />}
       {children ?? map.label}
     </span>
@@ -64,12 +65,12 @@ export function Button({ variant = 'secondary', size = 'md', loading, className,
   return (
     <button {...p} disabled={p.disabled || loading}
       className={cx(
-        'inline-flex select-none items-center justify-center gap-2 rounded-lg font-medium transition-[background,border,color,transform] active:scale-[.98] disabled:pointer-events-none disabled:opacity-45',
-        size === 'sm' && 'h-7 px-2.5 text-xs', size === 'md' && 'h-9 px-3.5 text-[13px]', size === 'lg' && 'h-12 px-5 text-[15px]',
-        variant === 'primary' && 'bg-accent text-accent-ink hover:brightness-110',
-        variant === 'secondary' && 'border border-line-strong bg-surface text-ink hover:bg-surface-2',
+        'inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium transition-[background,border,color,transform,box-shadow] duration-[120ms] ease-out active:scale-[.97] disabled:pointer-events-none disabled:opacity-45',
+        size === 'sm' && 'h-8 px-3 text-xs', size === 'md' && 'h-10 px-4 text-[13px]', size === 'lg' && 'h-12 px-6 text-[15px]',
+        variant === 'primary' && 'bg-accent text-accent-ink shadow-[0_6px_18px_-6px_var(--accent)] hover:brightness-110',
+        variant === 'secondary' && 'border border-[var(--glass-edge)] bg-[var(--glass-strong)] text-ink shadow-[var(--glass-shadow)] hover:bg-surface',
         variant === 'ghost' && 'text-ink-2 hover:bg-surface-2 hover:text-ink',
-        variant === 'danger' && 'bg-reject text-white hover:brightness-110',
+        variant === 'danger' && 'bg-reject text-white shadow-[0_6px_18px_-6px_var(--reject)] hover:brightness-110',
         className)}>
       {loading && <Loader2 size={14} className="animate-spin" />}
       {children}
@@ -78,15 +79,15 @@ export function Button({ variant = 'secondary', size = 'md', loading, className,
 }
 
 export function Card({ className, children, ...p }: { className?: string; children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
-  return <div {...p} className={cx('rounded-xl border border-line bg-surface', className)}>{children}</div>
+  return <div {...p} className={cx('glass rounded-[20px]', className)}>{children}</div>
 }
 
 export function CardHeader({ title, eyebrow, right, className }: { title: ReactNode; eyebrow?: ReactNode; right?: ReactNode; className?: string }) {
   return (
-    <div className={cx('flex items-start justify-between gap-3 border-b border-line px-4 py-3', className)}>
+    <div className={cx('flex items-start justify-between gap-3 px-5 pb-2 pt-4', className)}>
       <div className="min-w-0">
         {eyebrow && <div className="eyebrow mb-0.5">{eyebrow}</div>}
-        <div className="truncate text-[13.5px] font-semibold">{title}</div>
+        <div className="truncate text-[16px] font-medium tracking-tight">{title}</div>
       </div>
       {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}
     </div>
@@ -95,24 +96,23 @@ export function CardHeader({ title, eyebrow, right, className }: { title: ReactN
 
 export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?: string; title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         {eyebrow && <div className="eyebrow mb-1.5">{eyebrow}</div>}
-        <h1 className="text-[22px] font-semibold tracking-tight">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-[13px] text-muted">{description}</p>}
+        <h1 className="display text-[34px] leading-[1.15]">{title}</h1>
+        {description && <p className="mt-2 max-w-2xl text-[13.5px] text-muted">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">{actions}</div>}
     </div>
   )
 }
 
 export function Stat({ label, value, tone = 'neutral', sub, icon }: { label: string; value: ReactNode; tone?: Tone; sub?: ReactNode; icon?: ReactNode }) {
   return (
-    <Card className="relative overflow-hidden p-4">
+    <Card className="relative overflow-hidden p-5">
       <div className="flex items-center justify-between"><span className="eyebrow">{label}</span><span className="text-muted">{icon}</span></div>
-      <div className={cx('num mt-2 text-[28px] font-medium leading-none tracking-tight', tone !== 'neutral' && toneText[tone])}>{value}</div>
+      <div className={cx('display mt-3 text-[40px] leading-none tabular-nums', tone !== 'neutral' && toneText[tone])}>{value}</div>
       {sub && <div className="mt-2 text-xs text-muted">{sub}</div>}
-      <div className="absolute inset-x-0 bottom-0 h-px" style={{ background: tone === 'neutral' ? 'transparent' : `linear-gradient(90deg, ${toneVar[tone]}, transparent)` }} />
     </Card>
   )
 }
@@ -138,7 +138,7 @@ export function Spinner({ label }: { label?: string }) {
 export function ErrorBox({ error }: { error: unknown }) {
   const e = error as any
   return (
-    <div className="rounded-lg border px-3 py-2.5 text-[13px]" style={{ borderColor: 'color-mix(in srgb, var(--reject) 40%, transparent)', background: 'color-mix(in srgb, var(--reject) 8%, transparent)' }}>
+    <div className="rounded-xl border px-3.5 py-3 text-[13px]" style={{ borderColor: 'color-mix(in srgb, var(--reject) 40%, transparent)', background: 'color-mix(in srgb, var(--reject) 8%, transparent)' }}>
       <div className="font-mono text-[11px] font-semibold text-reject">{e?.code ?? 'ERROR'}</div>
       <div className="mt-0.5 text-ink-2">{e?.message ?? String(error)}</div>
       {e?.details?.unmet && (
@@ -164,7 +164,7 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
     </label>
   )
 }
-const inputCls = 'h-9 w-full rounded-lg border border-line-strong bg-surface px-3 text-[13px] text-ink placeholder:text-muted focus:border-accent focus:outline-none'
+const inputCls = 'h-10 w-full rounded-xl border border-line bg-[var(--glass-strong)] px-3.5 text-[13px] text-ink placeholder:text-muted transition-[border,box-shadow] duration-[120ms] focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] focus:outline-none'
 export function Input(p: InputHTMLAttributes<HTMLInputElement>) { return <input {...p} className={cx(inputCls, p.className)} /> }
 export function Textarea(p: React.TextareaHTMLAttributes<HTMLTextAreaElement>) { return <textarea {...p} className={cx(inputCls, 'h-auto min-h-20 py-2', p.className)} /> }
 export function Select({ children, ...p }: SelectHTMLAttributes<HTMLSelectElement>) { return <select {...p} className={cx(inputCls, 'pr-8', p.className)}>{children}</select> }
@@ -176,16 +176,18 @@ export function Modal({ open, onClose, title, children, width = 520 }: { open: b
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
   }, [open, onClose])
   if (!open) return null
-  return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-6" onMouseDown={onClose}>
-      <div className="rise max-h-[92vh] w-full overflow-auto rounded-t-2xl border border-line bg-surface shadow-2xl sm:rounded-2xl" style={{ maxWidth: width }} onMouseDown={e => e.stopPropagation()}>
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-5 py-3.5">
+  // Portal to <body>: glass cards use backdrop-filter, which would otherwise trap this fixed overlay inside the card.
+  return createPortal(
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-[#0f1216]/30 p-0 backdrop-blur-[6px] sm:items-center sm:p-6" onMouseDown={onClose}>
+      <div className="rise max-h-[92vh] w-full overflow-auto rounded-t-3xl border border-[var(--glass-edge)] bg-surface shadow-2xl sm:rounded-3xl" style={{ maxWidth: width }} onMouseDown={e => e.stopPropagation()}>
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-6 py-4">
           <div className="font-semibold">{title}</div>
           <button onClick={onClose} className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-ink" aria-label="Close"><X size={16} /></button>
         </div>
-        <div className="p-5">{children}</div>
+        <div className="p-6">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -193,8 +195,8 @@ export function Table({ head, children, className }: { head: ReactNode[]; childr
   return (
     <div className={cx('overflow-x-auto', className)}>
       <table className="w-full border-collapse text-[13px]">
-        <thead><tr className="border-b border-line">{head.map((h, i) => <th key={i} className="eyebrow whitespace-nowrap px-4 py-2.5 text-left font-normal">{h}</th>)}</tr></thead>
-        <tbody className="[&>tr]:border-b [&>tr]:border-line [&>tr:last-child]:border-0 [&_td]:px-4 [&_td]:py-2.5">{children}</tbody>
+        <thead><tr className="border-b border-line/80">{head.map((h, i) => <th key={i} className="eyebrow whitespace-nowrap px-5 py-2.5 text-left font-normal">{h}</th>)}</tr></thead>
+        <tbody className="[&>tr]:border-b [&>tr]:border-line [&>tr:last-child]:border-0 [&_td]:px-5 [&_td]:py-3">{children}</tbody>
       </table>
     </div>
   )
@@ -202,10 +204,10 @@ export function Table({ head, children, className }: { head: ReactNode[]; childr
 
 export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[] }) {
   return (
-    <div className="inline-flex rounded-lg border border-line bg-surface-2 p-0.5">
+    <div className="inline-flex rounded-full border border-line bg-surface-2/80 p-0.5">
       {options.map(o => (
         <button key={o.value} onClick={() => onChange(o.value)}
-          className={cx('rounded-md px-2.5 py-1 text-xs font-medium transition', value === o.value ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink')}>
+          className={cx('rounded-full px-3 py-1 text-xs font-medium transition', value === o.value ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink')}>
           {o.label}
         </button>
       ))}

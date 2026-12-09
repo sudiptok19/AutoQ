@@ -14,7 +14,7 @@ export default function Audit() {
       <PageHeader eyebrow="Append-only · hash-chained" title="Audit chain"
         description="Every state change with actor, reason and a SHA-256 link to the previous event. Detects edits and reordering of recorded history; it cannot prove that nothing was withheld before recording."
         actions={<Button onClick={verify} loading={busy}><Link2 size={14} /> Verify chain</Button>} />
-      {v && <div className="rise mb-4 flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[13px]">{v.ok ? <ShieldCheck size={16} className="text-pass" /> : <ShieldX size={16} className="text-reject" />}{v.ok ? <>Chain intact · {v.length} events · head <Mono>{v.head.slice(0, 16)}…</Mono></> : <>Broken at event #{v.broken_at}</>}</div>}
+      {v && <div className="rise mb-4 flex items-center gap-2 rounded-2xl border border-[var(--glass-edge)] bg-surface/80 px-3 py-2 text-[13px]">{v.ok ? <ShieldCheck size={16} className="text-pass" /> : <ShieldX size={16} className="text-reject" />}{v.ok ? <>Chain intact · {v.length} events · head <Mono>{v.head.slice(0, 16)}…</Mono></> : <>Broken at event #{v.broken_at}</>}</div>}
       <Card>
         <CardHeader title={`${data?.items.length ?? 0} most recent events`} />
         <Table head={['#', 'Time', 'Actor', 'Action', 'Entity', 'Reason / data', 'Hash']}>

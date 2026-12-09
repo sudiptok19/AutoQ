@@ -8,6 +8,7 @@ import type { OfflineAuthorization, Order, Package, ScanDecision, SealCheck, Seg
 import { Button, Card, CardHeader, Empty, ErrorBox, Field, Honesty, Input, Modal, Mono, PageHeader, Pill, Select, Status, Textarea, ago, cx, fmtTime, toneVar } from '../components/ui'
 import { forgeToken } from '../lib/token'
 import { GateChecklist, ImageCapture, Reasons, SEAL_FIXTURES, type Captured } from '../components/domain'
+import { TruckMini } from '../components/FactoryTwin'
 
 type ShipView = Shipment & { expected_units: number; loaded_units: number; scans: ScanDecision[] }
 type PkgView = Package & { units: Unit[]; shipment_id: string | null }
@@ -25,12 +26,12 @@ function SealRecheck({ pkg, onClose }: { pkg: PkgView; onClose: () => void }) {
       <ImageCapture kind="seal" fixtures={SEAL_FIXTURES} captured={cap} onCaptured={c => { setCap(c); act.reset() }} />
       {act.error && <ErrorBox error={act.error} />}
       {res ? (
-        <div className="rise rounded-xl border p-4" style={{ borderColor: `color-mix(in srgb, ${toneVar[res.result === 'INTACT' ? 'pass' : res.result === 'SUSPICIOUS' ? 'reject' : 'hold']} 40%, transparent)` }}>
+        <div className="rise rounded-2xl border p-4" style={{ borderColor: `color-mix(in srgb, ${toneVar[res.result === 'INTACT' ? 'pass' : res.result === 'SUSPICIOUS' ? 'reject' : 'hold']} 40%, transparent)` }}>
           <div className="flex items-center gap-2"><Status value={res.result} />{res.synthetic && <Honesty kind="synthetic" />}<Mono className="ml-auto text-muted">{res.method_version}</Mono></div>
           <div className="mt-2 text-[12.5px] text-ink-2">{res.explanation}</div>
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">
             {([['Inliers', res.metrics.inliers, '≥ 40'], ['Inlier ratio', res.metrics.inlier_ratio, ''], ['SSIM', res.metrics.ssim, '≥ 0.72 intact']] as [string, unknown, string][]).map(([k, v, t]) => (
-              <div key={String(k)} className="rounded-lg bg-surface-2 py-2"><div className="num text-[16px]">{v == null ? '—' : String(v as any)}</div><div className="text-[10.5px] text-muted">{k} {t && `· ${t}`}</div></div>
+              <div key={String(k)} className="rounded-xl bg-surface-2 py-2"><div className="num text-[16px]">{v == null ? '—' : String(v as any)}</div><div className="text-[10.5px] text-muted">{k} {t && `· ${t}`}</div></div>
             ))}
           </div>
           <div className="mt-3 text-[11.5px] text-muted">{res.result === 'INTACT' ? 'Valid for loading for 60 minutes.' : res.result === 'SUSPICIOUS' ? 'Package moved to SEAL_REVIEW. A Quality Engineer must inspect and re-enroll.' : 'Not evidence of tampering — recapture with better light and framing.'}</div>
@@ -116,9 +117,9 @@ function Reconciliation({ ship }: { ship: ShipView }) {
       </ul>
       <Modal open={!!recovering} onClose={reset} title={`Recover ${recovering?.device_id}`}>
         <div className="space-y-3">
-          <div className="rounded-lg bg-hold/10 px-3 py-2 text-[12px] text-ink-2">Use only when the phone is lost or unavailable. Its offline authority ends now, and nothing it captured is assumed synced. The truck stays blocked until the physical reconciliation is recorded: attach the recount record here, or a reconciliation task is raised for a quality engineer.</div>
+          <div className="rounded-xl bg-hold/10 px-3 py-2 text-[12px] text-ink-2">Use only when the phone is lost or unavailable. Its offline authority ends now, and nothing it captured is assumed synced. The truck stays blocked until the physical reconciliation is recorded: attach the recount record here, or a reconciliation task is raised for a quality engineer.</div>
           {pendingReq
-            ? <div className="rounded-lg border border-line px-3 py-2 text-[12px] text-ink-2">Recovery requested{recovering?.recovery_task_id ? <> · task <Mono>{recovering.recovery_task_id}</Mono></> : null}. Attach the recount made for it.</div>
+            ? <div className="rounded-xl border border-line px-3 py-2 text-[12px] text-ink-2">Recovery requested{recovering?.recovery_task_id ? <> · task <Mono>{recovering.recovery_task_id}</Mono></> : null}. Attach the recount made for it.</div>
             : <Field label="Reason (audit, required)"><Textarea value={reason} onChange={e => setReason(e.target.value)} className="min-h-14" placeholder="e.g. Phone dropped and broken at Dock 3" /></Field>}
           <Field label={pendingReq ? 'Recount record (PDF, JPEG or PNG)' : 'Recount record (optional · PDF, JPEG or PNG)'}
                  hint="The recount made for this recovery, attested by you (quality engineer or manager). Files stored before are refused.">
@@ -144,7 +145,7 @@ function Reconciliation({ ship }: { ship: ShipView }) {
                 <option value="DISCREPANCY_SEGREGATED">Discrepancy found and segregated</option>
               </Select>
             </Field>
-            {missing.length > 0 && <div className="rounded-lg bg-reject/10 px-3 py-2 text-[12px] text-ink-2">
+            {missing.length > 0 && <div className="rounded-xl bg-reject/10 px-3 py-2 text-[12px] text-ink-2">
               Not found: <Mono>{missing.join(', ')}</Mono>. Each stays a release blocker after this record (the inspection settles, the cargo does not)
               until a quality engineer resolves it: the crate leaves the manifest and is rescanned if it turns up.</div>}
             <Field label={disposition === 'DISCREPANCY_SEGREGATED' ? 'What differed and what you did (required)' : 'Note (optional)'}>
@@ -163,7 +164,7 @@ function Reconciliation({ ship }: { ship: ShipView }) {
       <Modal open={!!doing} onClose={reset} title={`${doing?.type === 'MANIFEST_DISCREPANCY' ? 'Missing crate' : 'Disposition'} · ${doing?.package_label ?? 'crate'}`}>
         <div className="space-y-3">
           <div className="text-[12.5px] text-ink-2">{doing?.reason}</div>
-          {doing?.type === 'MANIFEST_DISCREPANCY' && <div className="rounded-lg bg-hold/10 px-3 py-2 text-[12px] text-ink-2">Verify the crate’s physical location before recording a disposition. Only the load tied to this discrepancy can be removed. Any later accepted load stays on the manifest. Rescan the crate before reloading it.</div>}
+          {doing?.type === 'MANIFEST_DISCREPANCY' && <div className="rounded-xl bg-hold/10 px-3 py-2 text-[12px] text-ink-2">Verify the crate’s physical location before recording a disposition. Only the load tied to this discrepancy can be removed. Any later accepted load stays on the manifest. Rescan the crate before reloading it.</div>}
           <Field label="What was physically done (audit)"><Textarea value={reason} onChange={e => setReason(e.target.value)} className="min-h-14" placeholder="e.g. Crate pulled from the truck and tagged red in quarantine cage Q2" /></Field>
           {done.error && <ErrorBox error={done.error} />}
           <Button variant="primary" className="w-full" disabled={!reason.trim()} loading={done.isPending} onClick={() => done.mutate(undefined, { onSuccess: reset })}>Record disposition</Button>
@@ -177,18 +178,19 @@ function DecisionPanel({ d }: { d: ScanDecision | null }) {
   if (!d) return <Empty icon={<QrCode size={22} />} title="Waiting for a scan">Each scan runs 11 ordered gates in one transaction. Accepted and blocked attempts are both recorded.</Empty>
   const ok = d.decision === 'ACCEPTED'
   return (
-    <div key={d.scan_id} className="space-y-4 p-4">
-      <div className="rise relative overflow-hidden rounded-xl p-5" style={{ background: `color-mix(in srgb, ${ok ? 'var(--pass)' : 'var(--reject)'} 12%, transparent)`, border: `1px solid color-mix(in srgb, ${ok ? 'var(--pass)' : 'var(--reject)'} 40%, transparent)` }}>
-        <div className="flex items-center gap-3">
-          {ok ? <CheckCircle2 size={30} className="text-pass" /> : <XOctagon size={30} className="text-reject" />}
+    <div key={d.scan_id} className="space-y-4 px-5 pb-5 pt-2">
+      <div className="rise relative overflow-hidden rounded-[20px] bg-surface p-6" style={{ boxShadow: `inset 0 0 0 1.5px color-mix(in srgb, ${ok ? 'var(--pass)' : 'var(--reject)'} 70%, transparent), 0 10px 30px -12px color-mix(in srgb, ${ok ? 'var(--pass)' : 'var(--reject)'} 45%, transparent)` }}>
+        <div className="flex items-center gap-4">
+          {ok ? <CheckCircle2 size={36} strokeWidth={1.6} className="text-pass" /> : <XOctagon size={36} strokeWidth={1.6} className="text-reject" />}
           <div>
-            <div className="num text-[26px] font-semibold leading-none tracking-tight" style={{ color: ok ? 'var(--pass)' : 'var(--reject)' }}>{ok ? 'LOAD ACCEPTED' : 'LOAD BLOCKED'}</div>
-            <div className="mt-1 text-[12px] text-ink-2"><Mono>{d.package_label ?? 'unidentified label'}</Mono> · {fmtTime(d.decided_at)} · {d.decided_by} {d.replay && <Pill tone="info">REPLAY · original decision returned</Pill>}</div>
+            <div className="display text-[40px] leading-none" style={{ color: ok ? 'var(--pass)' : 'var(--reject)' }}>{ok ? 'LOAD ACCEPTED' : 'LOAD BLOCKED'}</div>
+            <div className="mt-2 text-[12.5px] text-ink-2"><Mono>{d.package_label ?? 'unidentified label'}</Mono> · {fmtTime(d.decided_at)} · {d.decided_by} {d.replay && <Pill tone="info">REPLAY · original decision returned</Pill>}</div>
+            <div className="mt-2"><Honesty kind="provisional">signature ≠ physical authenticity</Honesty></div>
           </div>
         </div>
-        {!ok && <div className="mt-4"><Reasons reasons={d.reasons} /></div>}
+        {!ok && <div className="mt-4 border-t border-line/60 pt-4"><Reasons reasons={d.reasons} /></div>}
       </div>
-      <GateChecklist checks={d.checks} animate />
+      <div><div className="eyebrow mb-2 px-1">11-step verification gate</div><GateChecklist checks={d.checks} animate /></div>
       <div className="text-[11px] text-muted">event <Mono>{d.client_event_id}</Mono> · idempotent: retrying returns this same decision</div>
     </div>
   )
@@ -225,7 +227,7 @@ export default function Dispatch() {
     const sc = p.last_seal_check
     const fresh = sc?.kind === 'RECHECK' && Date.now() - new Date(sc.created_at).getTime() < 60 * 60_000
     return (
-      <div key={p.id} data-testid={`crate-${p.label}`} className={cx('rounded-xl border bg-surface p-3', p.held ? 'border-reject/40' : 'border-line')}>
+      <div key={p.id} data-testid={`crate-${p.label}`} className={cx('rounded-2xl border bg-surface/75 p-3.5 transition-colors duration-[120ms] hover:bg-surface', p.held ? 'border-reject/40' : 'border-transparent')}>
         <div className="flex items-center gap-2">
           <Mono className="text-[13px] font-semibold">{p.label}</Mono>
           {p.held ? <Status value="HELD" /> : p.state === 'SEAL_REVIEW' ? <Status value="SEAL_REVIEW" /> : null}
@@ -249,15 +251,16 @@ export default function Dispatch() {
       <PageHeader eyebrow="Policy interlock" title="Dispatch gate"
         description="Loading depends on the whole chain: signature, key, identity, lifecycle, containment, quarantine, order, duplicates, seal, quantity and sequence."
         actions={<Select value={shipId} onChange={e => { setShipId(e.target.value); setDecision(null) }} className="w-72">{ships?.items.map(s => <option key={s.id} value={s.id}>{s.code} · {s.dock} · {s.status}</option>)}</Select>} />
-      {disabled && <div className="mb-4 rounded-lg border border-line bg-surface px-3 py-2 text-[12.5px] text-muted">You are viewing as a non-dispatcher. Scans would be refused with <Mono className="text-reject">ROLE_FORBIDDEN</Mono> — switch to <b>Kiran Das (Dispatcher)</b>.</div>}
+      {disabled && <div className="glass mb-4 rounded-2xl px-4 py-2.5 text-[12.5px] text-muted">You are viewing as a non-dispatcher. Scans would be refused with <Mono className="text-reject">ROLE_FORBIDDEN</Mono> — switch to <b>Kiran Das (Dispatcher)</b>.</div>}
 
       {ship && (
-        <Card className="mb-6">
-          <div className="grid gap-4 p-4 md:grid-cols-[1fr_auto] md:items-center">
+        <Card className="mb-5">
+          <div className="grid gap-5 p-5 md:grid-cols-[150px_1fr_auto] md:items-center">
+            <TruckMini className="hidden w-[150px] md:block" loaded={ship.loaded_package_ids.length} waiting={mine.length} />
             <div>
               <div className="flex flex-wrap items-center gap-2"><Truck size={16} className="text-accent" /><Mono className="text-[15px] font-semibold">{ship.code}</Mono><Status value={ship.status} /><span className="text-[12.5px] text-muted">{ship.vehicle_no} · {ship.dock} · {orders?.items.find(o => o.id === ship.order_id)?.order_no} → {orders?.items.find(o => o.id === ship.order_id)?.destination}</span></div>
               <div className="mt-3 flex items-center gap-3">
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-3"><div className="h-full rounded-full bg-accent transition-all duration-500" style={{ width: `${pct}%` }} /></div>
+                <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-surface-3"><div className="h-full rounded-full bg-accent transition-all duration-500" style={{ width: `${pct}%` }} /></div>
                 <span className="num text-[13px]"><b>{ship.loaded_units}</b> / {ship.expected_units} units · {ship.loaded_package_ids.length} pkgs</span>
               </div>
               {ship.movements.length > 0 && <div className="mt-2 flex flex-wrap gap-3 text-[11.5px] text-muted">{ship.movements.map((m, i) => <span key={i} className="flex items-center gap-1"><MapPin size={11} />{m.type.toLowerCase()} · {m.location} · {ago(m.occurred_at)}</span>)}</div>}
@@ -273,16 +276,16 @@ export default function Dispatch() {
       )}
 
       {ship && <Reconciliation ship={ship} />}
-      <div className="grid gap-6 xl:grid-cols-[1fr_1fr]">
-        <div className="space-y-6">
+      <div className="grid gap-5 xl:grid-cols-[1fr_1.1fr]">
+        <div className="space-y-5">
           <Card>
             <CardHeader eyebrow="At the dock" title={`Sealed packages for this order (${mine.length})`} right={<Honesty kind="synthetic">SIMULATED SCAN</Honesty>} />
-            <div className="grid gap-3 p-4 sm:grid-cols-2">{mine.map(p => crate(p))}{!mine.length && <div className="text-[13px] text-muted">No sealed packages waiting.</div>}</div>
-            <div className="border-t border-line px-4 py-2.5 text-[11.5px] text-muted">“Scan” submits the package’s real signed QR token, exactly what the phone scanner reads from the label.</div>
+            <div className="grid gap-3 px-5 pb-4 pt-2 sm:grid-cols-2">{mine.map(p => crate(p))}{!mine.length && <div className="text-[13px] text-muted">No sealed packages waiting.</div>}</div>
+            <div className="px-5 pb-4 text-[11.5px] text-muted">“Scan” submits the package’s real signed QR token, exactly what the phone scanner reads from the label.</div>
           </Card>
           <Card>
             <CardHeader eyebrow="Adversarial tests" title="Try to break the gate" />
-            <div className="space-y-3 p-4">
+            <div className="space-y-3 px-5 pb-5 pt-2">
               <div className="grid gap-2 sm:grid-cols-2">
                 <Button disabled={disabled || !mine[0]} onClick={() => doScan(tamper(mine[0].token!))}><ShieldX size={14} /> Forged QR (order edited)</Button>
                 <Button disabled={disabled || !lastEvent} onClick={() => lastEvent && doScan(lastEvent.token, lastEvent.id)}><Repeat size={14} /> Network retry (same event)</Button>
@@ -298,8 +301,8 @@ export default function Dispatch() {
           </Card>
         </div>
 
-        <div className="space-y-6">
-          <Card className="xl:sticky xl:top-20">
+        <div className="space-y-5">
+          <Card className="xl:sticky xl:top-2">
             <CardHeader eyebrow="Decision" title="Gate result" />
             {scan.error ? <div className="p-4"><ErrorBox error={scan.error} /></div> : <DecisionPanel d={decision} />}
           </Card>

@@ -17,7 +17,7 @@ function TraceNodeView({ data }: NodeProps) {
   const n = data as unknown as TraceNode & { root?: boolean }
   const t = n.held ? 'reject' : toneOf(n.status)
   return (
-    <div className={cx('w-[178px] rounded-lg border bg-surface px-2.5 py-2 shadow-sm', n.root && 'ring-2 ring-accent')} style={{ borderColor: n.held ? 'var(--reject)' : 'var(--line-strong)' }}>
+    <div className={cx('w-[178px] rounded-xl border bg-surface px-2.5 py-2 shadow-sm', n.root && 'ring-2 ring-accent')} style={{ borderColor: n.held ? 'var(--reject)' : 'var(--line-strong)' }}>
       <Handle type="target" position={Position.Left} className="!size-1.5 !border-0 !bg-line-strong" />
       <div className="flex items-center gap-1.5 text-muted">{ICON[n.type]}<span className="font-mono text-[9.5px] tracking-wider">{n.type}</span>{n.held && <span className="ml-auto font-mono text-[9px] font-semibold text-reject">HELD</span>}</div>
       <div className="mt-0.5 truncate font-mono text-[12px] font-semibold text-ink" title={n.label}>{n.label}</div>
@@ -59,10 +59,10 @@ function RecallPanel({ g }: { g: TraceGraph }) {
     <Card className={cx(exec.data && 'border-reject/50')}>
       <CardHeader eyebrow="Blast radius" title={<span className="flex items-center gap-2"><Siren size={15} className="text-reject" /> Recall {g.root.label}</span>}
         right={r && <span className="flex items-center gap-1 text-[11px] text-muted"><Timer size={11} /> {r.query_ms} ms{API_MODE === 'mock' ? ' (in-browser mock)' : ' (PostgreSQL)'}</span>} />
-      <div className="space-y-4 p-4">
+      <div className="space-y-4 p-5">
         {!r && <div className="text-[12.5px] text-muted">Preview computes the exact affected set from recorded genealogy and movement events, without writing anything.</div>}
         {r && <>
-          {exec.data && <div className="rise flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-reject/10 px-3 py-2 text-[12.5px] text-reject"><span className="flex-1">Quarantine executed by {r.executed_by} · {fmtDateTime(r.executed_at)} · {r.audit_event_ids.length} audit events written</span><Link to={`/recalls/${r.id}`} className="font-medium underline underline-offset-2">Physical tasks & release →</Link></div>}
+          {exec.data && <div className="rise flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-reject/10 px-3 py-2 text-[12.5px] text-reject"><span className="flex-1">Quarantine executed by {r.executed_by} · {fmtDateTime(r.executed_at)} · {r.audit_event_ids.length} audit events written</span><Link to={`/recalls/${r.id}`} className="font-medium underline underline-offset-2">Physical tasks & release →</Link></div>}
           <div className="grid grid-cols-2 gap-2">
             <Bucket label="Units" value={r.affected.units} tone="neutral" note={`${r.affected.passports_held} passports → HELD`} />
             <Bucket label="Blocked at plant" value={r.affected.blocked_at_plant.reduce((n, x) => n + x.units, 0)} tone="reject" note={`${r.affected.blocked_at_plant.length} packages · gate will refuse`} />
@@ -113,7 +113,7 @@ export default function Trace() {
           <div className="space-y-4">
             <div className="grid grid-cols-3 gap-2 md:grid-cols-6">
               {[['Units', g.summary.units], ['Packages', g.summary.packages], ['At plant', g.summary.at_plant], ['Loaded', g.summary.loaded], ['In transit', g.summary.in_transit], ['Delivered', g.summary.delivered]].map(([k, v]) => (
-                <div key={String(k)} className="rounded-lg border border-line bg-surface px-3 py-2"><div className="eyebrow">{k}</div><div className="num text-[18px]">{v}</div></div>
+                <div key={String(k)} className="rounded-2xl border border-[var(--glass-edge)] bg-surface/80 px-3 py-2"><div className="eyebrow">{k}</div><div className="num text-[18px]">{v}</div></div>
               ))}
             </div>
             <Card className="h-[540px] overflow-hidden">

@@ -4,6 +4,7 @@ import { useAct, useGet } from '../api/hooks'
 import { api } from '../api/client'
 import { useAuth } from '../auth/auth'
 import type { Order, Package as Pkg, Unit, Customer } from '../api/types'
+import { CrateMini } from '../components/FactoryTwin'
 import { Button, Card, CardHeader, ErrorBox, Honesty, Modal, Mono, PageHeader, Pill, Select, Status, cx, ago } from '../components/ui'
 import { ImageCapture, QrLabel, Reasons, SEAL_FIXTURES, type Captured } from '../components/domain'
 
@@ -51,7 +52,7 @@ export default function Packing() {
         <Card>
           <CardHeader eyebrow={order?.order_no} title={`Packages (${pkgs?.items.length ?? 0})`} />
           <ul className="divide-y divide-line">{pkgs?.items.map(p => (
-            <li key={p.id}><button onClick={() => setSel(p.id)} className={cx('flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2', pkg?.id === p.id && 'bg-surface-2')}>
+            <li key={p.id}><button onClick={() => setSel(p.id)} className={cx('flex w-full items-center gap-3 px-5 py-2.5 text-left hover:bg-surface-2', pkg?.id === p.id && 'bg-surface-2')}>
               <Package size={15} className="text-muted" /><div className="min-w-0 flex-1"><Mono className="font-semibold">{p.label}</Mono><div className="text-[11px] text-muted">{p.unit_ids.length} units</div></div>
               {p.held ? <Status value="HELD" /> : <Status value={p.state} />}
             </button></li>
@@ -62,16 +63,16 @@ export default function Packing() {
             <Card>
               <CardHeader eyebrow="Contents" title={<span className="flex items-center gap-2"><Mono className="text-[14px] font-semibold">{pkg.label}</Mono><Status value={pkg.held ? 'HELD' : pkg.state} /></span>}
                 right={pkg.state === 'OPEN' && <Button size="sm" variant="primary" disabled={!can('operator') || !pkg.unit_ids.length} onClick={() => setSealFor(pkg)}><Lock size={13} /> Seal</Button>} />
-              {pkg.held && <div className="border-b border-line px-4 py-3"><Reasons reasons={pkg.hold_reasons} /></div>}
+              {pkg.held && <div className="border-b border-line/60 px-5 py-3"><Reasons reasons={pkg.hold_reasons} /></div>}
               <ul className="divide-y divide-line">{pkg.units.map(u => (
-                <li key={u.id} className="flex items-center gap-3 px-4 py-2">
+                <li key={u.id} className="flex items-center gap-3 px-5 py-2">
                   <Mono>{u.serial}</Mono><Status value={u.quality_status} />
                   <span className="min-w-0 flex-1 truncate text-[11.5px] text-muted">{u.eligibility.blockers.map(b => b.code).join(' · ')}</span>
                   {pkg.state === 'OPEN' && <button onClick={() => remove.mutate(u.id)} className="text-muted hover:text-reject" aria-label="Remove"><Trash2 size={14} /></button>}
                 </li>
-              ))}{!pkg.units.length && <li className="p-4 text-[13px] text-muted">Empty — add eligible units below.</li>}</ul>
+              ))}{!pkg.units.length && <li className="p-5 text-[13px] text-muted">Empty — add eligible units below.</li>}</ul>
               {pkg.state === 'OPEN' && (
-                <div className="border-t border-line p-4">
+                <div className="border-t border-line/60 p-5">
                   <div className="eyebrow mb-2">Add units · {candidates.length} unpacked</div>
                   {add.error && <div className="mb-2"><ErrorBox error={add.error} /></div>}
                   <div className="flex flex-wrap gap-1.5">{candidates.map(u => (
@@ -86,10 +87,10 @@ export default function Packing() {
             </Card>
             <Card>
               <CardHeader eyebrow="Signed label" title="Package identity" />
-              <div className="space-y-4 p-4">
-                {pkg.token ? <QrLabel token={pkg.token} title={pkg.label} sub={`${order?.order_no} · ${pkg.unit_ids.length} units`} /> : <div className="text-[13px] text-muted">Label is signed when the seal is enrolled.</div>}
+              <div className="space-y-4 p-5">
+                {pkg.token ? <QrLabel token={pkg.token} title={pkg.label} sub={`${order?.order_no} · ${pkg.unit_ids.length} units`} /> : <div className="flex flex-col items-center gap-2 py-4 text-center text-[13px] text-muted"><CrateMini className="w-40" />Label is signed when the seal is enrolled.</div>}
                 {pkg.last_seal_check && (
-                  <div className="rounded-lg border border-line bg-surface-2 p-3 text-[12.5px]">
+                  <div className="rounded-2xl bg-surface/70 p-3 text-[12.5px]">
                     <div className="mb-1 flex items-center gap-2"><span className="eyebrow">Last seal check</span>{pkg.last_seal_check.synthetic && <Honesty kind="synthetic" />}</div>
                     <div className="flex items-center gap-2"><Pill>{pkg.last_seal_check.kind}</Pill>{pkg.last_seal_check.result && <Status value={pkg.last_seal_check.result} />}<span className="text-[11px] text-muted">{ago(pkg.last_seal_check.created_at)}</span></div>
                     <div className="mt-1 text-muted">{pkg.last_seal_check.explanation}</div>

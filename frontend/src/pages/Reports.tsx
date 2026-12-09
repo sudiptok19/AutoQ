@@ -32,7 +32,7 @@ function evidenceHref(e: ReportItem['evidence'][number]): string | null {
 function Item({ it }: { it: ReportItem }) {
   const k = KIND[it.kind] ?? KIND.PENDING_HUMAN
   return (
-    <li className={cx('flex gap-3 px-4 py-2.5', it.kind === 'PENDING_HUMAN' && 'bg-surface-2/60')}>
+    <li className={cx('flex gap-3 px-5 py-2.5', it.kind === 'PENDING_HUMAN' && 'bg-surface-2/60')}>
       <span title={k.hint} className="w-28 shrink-0 pt-0.5"><Pill tone={k.tone}>{k.label}</Pill></span>
       <div className="min-w-0 flex-1">
         <div className={cx('text-[13px]', it.kind === 'PENDING_HUMAN' && 'italic text-muted')}>{it.text}</div>
@@ -60,14 +60,14 @@ function Approve({ rep }: { rep: Report8D }) {
   if (rep.status === 'APPROVED') return (
     <Card className="border-pass/40">
       <CardHeader eyebrow="Closure" title={<span className="flex items-center gap-2"><ShieldCheck size={15} className="text-pass" /> Approved</span>} />
-      <div className="p-4 text-[12.5px] text-ink-2">By {rep.approved_by} · {fmtDateTime(rep.approved_at)}. The approved revision is a new immutable snapshot; the draft stays on record.</div>
+      <div className="p-5 text-[12.5px] text-ink-2">By {rep.approved_by} · {fmtDateTime(rep.approved_at)}. The approved revision is a new immutable snapshot; the draft stays on record.</div>
     </Card>
   )
   return (
     <Card>
       <CardHeader eyebrow="Closure" title={<span className="flex items-center gap-2"><BadgeCheck size={15} /> Approve with review evidence</span>} />
-      <div className="space-y-3 p-4">
-        {pending > 0 && <div className="rounded-lg bg-hold/10 px-3 py-2 text-[12px] text-ink-2"><b>{pending} item{pending > 1 ? 's' : ''} still need a person.</b> Approval records that a review happened. Attach the minutes that answer them.</div>}
+      <div className="space-y-3 p-5">
+        {pending > 0 && <div className="rounded-xl bg-hold/10 px-3 py-2 text-[12px] text-ink-2"><b>{pending} item{pending > 1 ? 's' : ''} still need a person.</b> Approval records that a review happened. Attach the minutes that answer them.</div>}
         <Field label="Review record (PDF, JPEG or PNG)" hint="Stored as UPLOAD evidence; its SHA-256 is cited by the approved revision.">
           <input ref={file} type="file" accept="application/pdf,image/jpeg,image/png" className="hidden" onChange={e => setPicked(e.target.files?.[0] ?? null)} />
           <Button size="sm" onClick={() => file.current?.click()}><Paperclip size={13} /> {picked ? picked.name : 'Choose file…'}</Button>
@@ -101,14 +101,14 @@ function ReportDetail({ rep }: { rep: Report8D }) {
     <div className="grid gap-5 xl:grid-cols-[1fr_320px]">
       <Card>
         <CardHeader eyebrow={`8D · ${SOURCE_LABEL[rep.source_type] ?? rep.source_type}`} title={rep.meta?.source_label ?? rep.source_id} right={<Status value={rep.status} />} />
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-4 py-2.5 text-[11.5px] text-muted">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line/60 px-5 py-2.5 text-[11.5px] text-muted">
           <span>Generator <Mono>{rep.generator}</Mono></span><span>Revision {rep.revisions}</span><span>Facts as of {fmtDateTime(rep.as_of)}</span>
           <Link to={sourceHref} className="underline underline-offset-2">source record →</Link>
         </div>
-        <div className="border-b border-line bg-surface-2/60 px-4 py-2 text-[11.5px] text-muted">Drafted from a deterministic template. It states only what the system recorded; root cause and actions stay with people until a Quality Manager approves.</div>
+        <div className="border-b border-line/60 bg-surface-2/60 px-5 py-2 text-[11.5px] text-muted">Drafted from a deterministic template. It states only what the system recorded; root cause and actions stay with people until a Quality Manager approves.</div>
         {rep.sections.map(s => (
-          <section key={s.key} className="border-b border-line last:border-0">
-            <div className="flex items-baseline gap-2 px-4 pt-3"><Mono className="text-[12px] text-accent">{s.key}</Mono><h3 className="text-[13.5px] font-semibold">{s.title}</h3></div>
+          <section key={s.key} className="border-b border-line/60 last:border-0">
+            <div className="flex items-baseline gap-2 px-5 pt-3"><Mono className="text-[12px] text-accent">{s.key}</Mono><h3 className="text-[13.5px] font-semibold">{s.title}</h3></div>
             <ul className="py-1.5">{s.items.map((it, i) => <Item key={i} it={it} />)}</ul>
           </section>
         ))}
@@ -117,7 +117,7 @@ function ReportDetail({ rep }: { rep: Report8D }) {
         <Approve rep={rep} />
         <Card>
           <CardHeader eyebrow="Integrity" title="Snapshot" />
-          <div className="space-y-2.5 p-4 text-[12px]">
+          <div className="space-y-2.5 p-5 text-[12px]">
             <div className="text-muted">SHA-256 of this revision's canonical content</div>
             <Mono className="block break-all text-[11px]">{rep.snapshot_sha256}</Mono>
             {rep.pdf_sha256 && <div className="text-muted">Last PDF <Mono className="break-all text-[11px]">{rep.pdf_sha256.slice(0, 16)}…</Mono></div>}
@@ -146,7 +146,7 @@ export default function Reports() {
             <Card className="self-start">
               <CardHeader eyebrow="Register" title={`${items.length} report${items.length === 1 ? '' : 's'}`} />
               <ul className="divide-y divide-line">{items.map(r => (
-                <li key={r.id}><Link to={`/reports/${r.id}`} className={cx('block px-4 py-3 hover:bg-surface-2', selected?.id === r.id && 'bg-accent-soft')}>
+                <li key={r.id}><Link to={`/reports/${r.id}`} className={cx('block px-5 py-3 hover:bg-surface-2', selected?.id === r.id && 'bg-accent-soft')}>
                   <div className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate text-[13px] font-medium">{r.meta?.source_label ?? r.source_id}</span><Status value={r.status} /></div>
                   <div className="mt-0.5 text-[11.5px] text-muted">{SOURCE_LABEL[r.source_type] ?? r.source_type} · rev {r.revisions} · {ago(r.created_at)}</div>
                 </Link></li>

@@ -42,7 +42,7 @@ function TaskRow({ t }: { t: SegregationTask }) {
   const m = taskMeta(t.type)
   const action = instruction(t)
   return (
-    <li className="p-4">
+    <li className="p-5">
       <div className="flex flex-wrap items-center gap-2">
         <Pill tone={t.status === 'OPEN' ? m.tone : 'pass'}><span className="flex items-center gap-1.5">{m.icon}{m.label}</span></Pill>
         {t.package_label && <Mono className="text-[12.5px]">{t.package_label}</Mono>}
@@ -70,18 +70,18 @@ function ReleasePanel({ r, openTasks }: { r: Recall; openTasks: number }) {
   if (isReleased(r)) return (
     <Card className="border-pass/40">
       <CardHeader eyebrow="Controlled release" title={<span className="flex items-center gap-2"><ShieldCheck size={15} className="text-pass" /> Released</span>} />
-      <div className="p-4 text-[12.5px] text-ink-2">By {r.released_by} · {fmtDateTime(r.released_at)}<div className="mt-1 text-muted">“{r.release_reason}”</div></div>
+      <div className="p-5 text-[12.5px] text-ink-2">By {r.released_by} · {fmtDateTime(r.released_at)}<div className="mt-1 text-muted">“{r.release_reason}”</div></div>
     </Card>
   )
   return (
     <Card>
       <CardHeader eyebrow="Controlled release" title={<span className="flex items-center gap-2"><Unlock size={15} /> Release quarantine</span>} />
-      <div className="space-y-3 p-4">
+      <div className="space-y-3 p-5">
         <div className="text-[12.5px] text-muted">Lifts the recall holds on every unit in scope and reactivates their passports. Units still blocked by anything else (another recall, 4M containment, a reject) stay blocked.</div>
-        {openTasks > 0 && <div className="rounded-lg bg-hold/10 px-3 py-2 text-[12px] text-ink-2"><b>{openTasks} physical task{openTasks > 1 ? 's' : ''} still open.</b> Releasing does not close them — they stay tracked until someone records what was done.</div>}
+        {openTasks > 0 && <div className="rounded-xl bg-hold/10 px-3 py-2 text-[12px] text-ink-2"><b>{openTasks} physical task{openTasks > 1 ? 's' : ''} still open.</b> Releasing does not close them — they stay tracked until someone records what was done.</div>}
         <Field label="Release reason (audit)"><Textarea value={reason} onChange={e => setReason(e.target.value)} className="min-h-14" placeholder="e.g. Supplier lab retest of H-7781 passed (report MTC-R2 attached to 8D)" /></Field>
         {rel.error && <ErrorBox error={rel.error} />}
-        {rel.data && <div className="rounded-lg bg-pass/10 px-3 py-2 text-[12.5px] text-pass">Released · {rel.data.passports_reactivated ?? 0} passports reactivated</div>}
+        {rel.data && <div className="rounded-xl bg-pass/10 px-3 py-2 text-[12.5px] text-pass">Released · {rel.data.passports_reactivated ?? 0} passports reactivated</div>}
         <Button variant="primary" className="w-full" disabled={!can('quality_manager') || !reason.trim()} loading={rel.isPending} onClick={() => rel.mutate(undefined)}>Release {r.scope.label}</Button>
         {!can('quality_manager') && <div className="text-[11px] text-muted">Release requires a Quality Manager.</div>}
       </div>
@@ -102,7 +102,7 @@ function RecallDetail({ r }: { r: Recall }) {
       <Card className={cx(!isReleased(r) && 'border-reject/40')}>
         <CardHeader eyebrow={`${r.scope.type} recall`} title={<span className="flex items-center gap-2"><Siren size={15} className={isReleased(r) ? 'text-muted' : 'text-reject'} /> {r.scope.label}</span>}
           right={<Status value={isReleased(r) ? 'RELEASED' : 'QUARANTINED'} pulse={!isReleased(r)} />} />
-        <div className="space-y-4 p-4">
+        <div className="space-y-4 p-5">
           <div className="text-[13px]">“{r.reason}”<div className="mt-0.5 text-[11.5px] text-muted">Executed by {r.executed_by} · {fmtDateTime(r.executed_at)} · <Link className="underline underline-offset-2" to={`/trace?q=${encodeURIComponent(r.scope.label)}`}>open genealogy</Link></div></div>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
             {isReleased(r) ? <>
@@ -132,8 +132,8 @@ function RecallDetail({ r }: { r: Recall }) {
           <ReleasePanel r={r} openTasks={openTasks} />
           <Card>
             <CardHeader eyebrow="Problem solving" title={<span className="flex items-center gap-2"><FileText size={15} /> 8D report</span>} />
-            <div className="space-y-2 p-4">
-              {mine.map(x => <Link key={x.id} to={`/reports/${x.id}`} className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-[12.5px] hover:border-line-strong"><Status value={x.status} /><span className="flex-1">Revision {x.revisions} · {ago(x.created_at)}</span><span className="text-muted">open →</span></Link>)}
+            <div className="space-y-2 p-5">
+              {mine.map(x => <Link key={x.id} to={`/reports/${x.id}`} className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-[12.5px] hover:border-line-strong"><Status value={x.status} /><span className="flex-1">Revision {x.revisions} · {ago(x.created_at)}</span><span className="text-muted">open →</span></Link>)}
               {draft.error && <ErrorBox error={draft.error} />}
               <Button className="w-full" disabled={!can('quality_engineer', 'quality_manager')} loading={draft.isPending}
                 onClick={() => draft.mutate(undefined, { onSuccess: rep => nav(`/reports/${rep.id}`) })}>{mine.length ? 'Draft another 8D' : 'Draft 8D from this recall'}</Button>
@@ -164,7 +164,7 @@ export default function Recalls() {
                 {items.map(r => {
                   const open = (r.segregation_tasks ?? []).filter(t => t.status === 'OPEN').length
                   return (
-                    <li key={r.id}><Link to={`/recalls/${r.id}`} className={cx('block px-4 py-3 hover:bg-surface-2', selected?.id === r.id && 'bg-accent-soft')}>
+                    <li key={r.id}><Link to={`/recalls/${r.id}`} className={cx('block px-5 py-3 hover:bg-surface-2', selected?.id === r.id && 'bg-accent-soft')}>
                       <div className="flex items-center gap-2"><Mono className="text-[13px] font-semibold">{r.scope.label}</Mono><Pill>{r.scope.type}</Pill><span className="ml-auto"><Status value={isReleased(r) ? 'RELEASED' : 'QUARANTINED'} /></span></div>
                       <div className="mt-1 truncate text-[11.5px] text-muted">{r.affected.units} units · {open ? `${open} open task${open > 1 ? 's' : ''}` : 'no open tasks'} · {ago(r.executed_at)}</div>
                     </Link></li>
